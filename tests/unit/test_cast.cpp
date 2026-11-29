@@ -111,27 +111,35 @@ int main() {
   {
     umm::Metadata metadata;
     metadata.setMediaDomain(umm::MediaDomain::photo);
-    metadata.assignBase({
+    umm::BaseDocument embedded;
+    embedded.entries = {
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Type", "Face"),
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Name", "Embedded"),
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Name", "Accepted"),
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Type", "Face"),
+    };
+    umm::BaseDocument sidecar;
+    sidecar.entries = {
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Name", "Sidecar"),
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Type", "Face"),
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Name", "Pet"),
         entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Type", "Pet"),
-    }, 4);
+    };
+    auto combined = embedded.entries;
+    combined.insert(combined.end(), sidecar.entries.begin(), sidecar.entries.end());
+    metadata.assignBase(std::move(combined));
+    const umm::internal::CastCarriers carriers{&embedded, &sidecar};
     umm::internal::flag_cast_sources(metadata);
     umm::CastOptions options;
     options.groups = {"regionsPeople"};
     auto preview = umm::internal::evaluate_casts(
-        metadata, umm::CastDirection::up, options, "JPEG", nullptr);
+        metadata, umm::CastDirection::up, options, "JPEG", nullptr, &carriers);
     const auto* candidate = find_group(preview, "regionsPeople");
     if (!candidate || candidate->source_preview != "Accepted") {
       return fail("flattened region fields must match within their own carrier");
     }
-    umm::internal::apply_cast_candidates(metadata, preview, options, nullptr);
-    umm::internal::record_upcast_provenance(metadata, *candidate, "exiv2");
+    umm::internal::apply_cast_candidates(metadata, preview, options, nullptr, &carriers);
+    umm::internal::record_upcast_provenance(metadata, *candidate, "exiv2", &carriers);
     const auto property = metadata.get("iptc.photo.personShownInTheImage");
     if (!property || property->sources.size() != 2) {
       return fail("only accepted flattened name and type should supply provenance");

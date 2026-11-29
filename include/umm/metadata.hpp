@@ -5,7 +5,6 @@
 // distinct instances are fine; do not share one instance across threads.
 #pragma once
 
-#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -241,10 +240,6 @@ class Metadata {
   std::optional<std::string> dumpValue(const BaseKey& key) const;
   // Filled by umm::read from the backend BaseDocument. Not a write API.
   void assignBase(std::vector<BaseEntry> entries);
-  // Read pipeline hook: entries before embedded_count are from the media;
-  // subsequent entries are from its sidecar.
-  void assignBase(std::vector<BaseEntry> entries, std::size_t embedded_count);
-  std::size_t baseEmbeddedCount() const;
   // Recompute dumpUnmapped() from dumpAll() vs property sources. Called by
   // umm::read after reconciliation.
   void recomputeUnmapped();
@@ -264,7 +259,6 @@ class Metadata {
 
   std::map<std::string, PropertyValue> properties_;
   std::vector<BaseEntry> base_;
-  std::size_t base_embedded_count_{0};
   std::vector<BaseEntry> unmapped_;
   std::vector<CastCandidate> cast_candidates_;
   TechnicalInfo technical_{};

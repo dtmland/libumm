@@ -151,14 +151,15 @@ void apply_requested_upcasts(Metadata& value, const ReadOptions& options,
       entries.insert(entries.end(), asset.sidecar_document.entries.begin(),
                      asset.sidecar_document.entries.end());
     }
-    value.assignBase(std::move(entries), asset.embedded.entries.size());
+    value.assignBase(std::move(entries));
   }
   CastOptions cast_options;
+  const internal::CastCarriers carriers{&asset.embedded, asset.sidecar()};
   cast_options.groups = *options.upcast;
   // Naming the group is the opt-in, including approximate videoCreated.
   cast_options.include_approximate = true;
   auto evaluated = internal::evaluate_casts(value, CastDirection::up, cast_options,
-                                            asset.file_type, nullptr);
+                                            asset.file_type, nullptr, &carriers);
   std::vector<CastCandidate> applicable;
   for (CastCandidate& candidate : evaluated) {
     if (candidate.status != CastStatus::can_cast &&
@@ -171,9 +172,9 @@ void apply_requested_upcasts(Metadata& value, const ReadOptions& options,
     }
     applicable.push_back(std::move(candidate));
   }
-  internal::apply_cast_candidates(value, applicable, cast_options, nullptr);
+  internal::apply_cast_candidates(value, applicable, cast_options, nullptr, &carriers);
   for (const CastCandidate& candidate : applicable) {
-    internal::record_upcast_provenance(value, candidate, asset.backend_id);
+    internal::record_upcast_provenance(value, candidate, asset.backend_id, &carriers);
   }
   merge_applied_casts(value, applicable);
   if (selective) {
@@ -218,14 +219,15 @@ Result<Metadata> finish_loaded(const std::filesystem::path& media,
         entries.insert(entries.end(), asset.sidecar_document.entries.begin(),
                        asset.sidecar_document.entries.end());
       }
-      value.assignBase(std::move(entries), asset.embedded.entries.size());
+      value.assignBase(std::move(entries));
     }
     CastOptions preview;
+    const internal::CastCarriers carriers{&asset.embedded, asset.sidecar()};
     std::vector<CastCandidate> candidates;
     for (CastDirection direction :
          {CastDirection::up, CastDirection::down, CastDirection::side}) {
       auto part = internal::evaluate_casts(value, direction, preview, asset.file_type,
-                                           caps_ptr);
+                                           caps_ptr, &carriers);
       candidates.insert(candidates.end(), part.begin(), part.end());
     }
     value.assignCastCandidates(std::move(candidates));

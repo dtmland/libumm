@@ -1960,9 +1960,8 @@ struct RegionPeople {
   std::vector<std::string> source_keys;
 };
 
-RegionPeople region_people(const Metadata& metadata) {
+RegionPeople region_people(const Metadata& metadata, const CastCarriers* carriers) {
   RegionPeople result;
-  const auto& entries = metadata.dumpAll();
   auto add_key = [&](const std::string& key) {
     if (std::find(result.source_keys.begin(), result.source_keys.end(), key) ==
         result.source_keys.end()) {
@@ -1982,56 +1981,61 @@ RegionPeople region_people(const Metadata& metadata) {
     const std::string root = mwg ? "Xmp.mwg-rs.Regions" : "Xmp.MP.RegionInfo";
     const std::string list = root + (mwg ? "/mwg-rs:RegionList[" : "/MPRI:Regions[");
     const std::string field = mwg ? "/mwg-rs:Name" : "/MPReg:PersonDisplayName";
-    for (std::size_t index = 0; index < entries.size(); ++index) {
-      const BaseEntry& entry = entries[index];
-      if (entry.key.key == root && entry.type_hint == "struct") {
-        const auto json = parse_json(entry.value, nullptr);
-        const auto* regions = json ? json->field(mwg ? "RegionList" : "Regions") : nullptr;
-        if (!regions || regions->kind != JsonValue::Kind::array) {
-          continue;
-        }
-        for (const auto& region : regions->array) {
-          const auto* name = region.field(mwg ? "Name" : "PersonDisplayName");
-          const auto* type = mwg ? region.field("Type") : nullptr;
-          if (name && name->kind == JsonValue::Kind::string &&
-              (!mwg || (type && type->kind == JsonValue::Kind::string &&
-                        type->text == "Face"))) {
-            add(name->text, entry.key.key, {});
-          }
-        }
-      } else if (entry.key.key.rfind(list, 0) == 0) {
-        const auto close = entry.key.key.find(']', list.size());
-        if (close == std::string::npos || close == list.size() ||
-            entry.key.key.substr(close + 1) != field ||
-            !std::all_of(entry.key.key.begin() + list.size(),
-                         entry.key.key.begin() + close,
-                         [](unsigned char ch) { return std::isdigit(ch); })) {
-          continue;
-        }
-        std::string type_key;
-        if (mwg) {
-          type_key = entry.key.key.substr(0, close + 1) + "/mwg-rs:Type";
-          const std::size_t split = metadata.baseEmbeddedCount();
-          const auto begin = entries.begin() + (index < split ? 0 : split);
-          const auto end = entries.begin() + (index < split ? split : entries.size());
-          const auto type = std::find_if(begin, end,
-                                         [&](const BaseEntry& item) {
-                                           return item.key.key == type_key;
-                                         });
-          if (type == end || type->value != "Face") {
+    auto collect = [&](const std::vector<BaseEntry>& entries) {
+      for (const BaseEntry& entry : entries) {
+        if (entry.key.key == root && entry.type_hint == "struct") {
+          const auto json = parse_json(entry.value, nullptr);
+          const auto* regions = json ? json->field(mwg ? "RegionList" : "Regions") : nullptr;
+          if (!regions || regions->kind != JsonValue::Kind::array) {
             continue;
           }
+          for (const auto& region : regions->array) {
+            const auto* name = region.field(mwg ? "Name" : "PersonDisplayName");
+            const auto* type = mwg ? region.field("Type") : nullptr;
+            if (name && name->kind == JsonValue::Kind::string &&
+                (!mwg || (type && type->kind == JsonValue::Kind::string &&
+                          type->text == "Face"))) {
+              add(name->text, entry.key.key, {});
+            }
+          }
+        } else if (entry.key.key.rfind(list, 0) == 0) {
+          const auto close = entry.key.key.find(']', list.size());
+          if (close == std::string::npos || close == list.size() ||
+              entry.key.key.substr(close + 1) != field ||
+              !std::all_of(entry.key.key.begin() + list.size(),
+                           entry.key.key.begin() + close,
+                           [](unsigned char ch) { return std::isdigit(ch); })) {
+            continue;
+          }
+          std::string type_key;
+          if (mwg) {
+            type_key = entry.key.key.substr(0, close + 1) + "/mwg-rs:Type";
+            const auto type = std::find_if(entries.begin(), entries.end(),
+                                           [&](const BaseEntry& item) {
+                                             return item.key.key == type_key;
+                                           });
+            if (type == entries.end() || type->value != "Face") {
+              continue;
+            }
+          }
+          add(entry.value, entry.key.key, type_key);
         }
-        add(entry.value, entry.key.key, type_key);
       }
+    };
+    if (carriers) {
+      if (carriers->embedded) collect(carriers->embedded->entries);
+      if (carriers->sidecar) collect(carriers->sidecar->entries);
+    } else {
+      collect(metadata.dumpAll());
     }
   }
   return result;
 }
 
 CastCandidate regions_people_up(const Metadata& metadata,
-                                const CastGroupDef& group) {
-  const auto names = region_people(metadata).names;
+                                const CastGroupDef& group,
+                                const CastCarriers* carriers) {
+  const auto names = region_people(metadata, carriers).names;
   const auto property = metadata.get("iptc.photo.personShownInTheImage");
   const auto existing = property ? as_name_list(property->value)
                                  : std::vector<std::string>{};
@@ -2056,7 +2060,7 @@ CastCandidate regions_people_up(const Metadata& metadata,
 }
 
 CastCandidate evaluate_group(const Metadata& metadata, const CastGroupDef& group,
-                             const Capabilities* caps) {
+                             const Capabilities* caps, const CastCarriers* carriers) {
   if (group.id == "capturePosition" && group.direction == "up") {
     return capture_position_up(metadata, group);
   }
@@ -2089,7 +2093,7 @@ CastCandidate evaluate_group(const Metadata& metadata, const CastGroupDef& group
     return hierarchical_keywords_up(metadata, group);
   }
   if (group.id == "regionsPeople") {
-    return regions_people_up(metadata, group);
+    return regions_people_up(metadata, group, carriers);
   }
   return make_candidate(group, CastStatus::source_empty, "", "", "", "", {});
 }
@@ -2330,7 +2334,8 @@ bool is_upcast_group(std::string_view id) {
 }
 
 void record_upcast_provenance(Metadata& metadata, const CastCandidate& candidate,
-                              std::string_view backend_id) {
+                              std::string_view backend_id,
+                              const CastCarriers* carriers) {
   if ((candidate.status != CastStatus::can_cast &&
        !(candidate.group == "regionsPeople" && candidate.status == CastStatus::equal)) ||
       candidate.target_id.empty()) {
@@ -2364,7 +2369,7 @@ void record_upcast_provenance(Metadata& metadata, const CastCandidate& candidate
       continue;
     }
     if (rule.group == "regionsPeople") {
-      for (const std::string& key : region_people(metadata).source_keys) {
+      for (const std::string& key : region_people(metadata, carriers).source_keys) {
         add_key(key);
       }
     } else if (find_base(metadata, rule.source_key)) {
@@ -2401,7 +2406,8 @@ std::vector<CastCandidate> evaluate_casts(const Metadata& metadata,
                                           CastDirection direction,
                                           const CastOptions& options,
                                           std::string_view file_type,
-                                          const Capabilities* caps) {
+                                          const Capabilities* caps,
+                                          const CastCarriers* carriers) {
   MediaDomain domain = metadata.mediaDomain();
   if (domain == MediaDomain::unknown) {
     domain = media_domain_from_file_type(file_type);
@@ -2434,7 +2440,7 @@ std::vector<CastCandidate> evaluate_casts(const Metadata& metadata,
       }
       continue;
     }
-    CastCandidate candidate = evaluate_group(metadata, group, caps);
+    CastCandidate candidate = evaluate_group(metadata, group, caps, carriers);
     if (candidate.status == CastStatus::source_empty) {
       continue;
     }
@@ -2445,7 +2451,8 @@ std::vector<CastCandidate> evaluate_casts(const Metadata& metadata,
 
 void apply_cast_candidates(Metadata& metadata,
                            const std::vector<CastCandidate>& candidates,
-                           const CastOptions& options, BaseChanges* extra_base) {
+                           const CastOptions& options, BaseChanges* extra_base,
+                           const CastCarriers* carriers) {
   auto apply_one = [&](const CastCandidate& candidate, bool approximate_pass) {
     const CastGroupDef* group =
         find_group(candidate.group,
@@ -2495,7 +2502,7 @@ void apply_cast_candidates(Metadata& metadata,
       PropertyValue result = property.value_or(PropertyValue{});
       auto names = property ? as_name_list(property->value)
                             : std::vector<std::string>{};
-      for (const auto& name : region_people(metadata).names) {
+      for (const auto& name : region_people(metadata, carriers).names) {
         if (!contains_name(names, name)) names.push_back(name);
       }
       result.value = make_value(std::move(names));
@@ -2523,7 +2530,7 @@ void flag_cast_sources(Metadata& metadata) {
       }
     }
   }
-  metadata.assignBase(std::move(all), metadata.baseEmbeddedCount());
+  metadata.assignBase(std::move(all));
   metadata.recomputeUnmapped();
 }
 

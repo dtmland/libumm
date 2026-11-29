@@ -721,18 +721,9 @@ std::optional<std::string> Metadata::dumpValue(const BaseKey& key) const {
 }
 
 void Metadata::assignBase(std::vector<BaseEntry> entries) {
-  const std::size_t count = entries.size();
-  assignBase(std::move(entries), count);
-}
-
-void Metadata::assignBase(std::vector<BaseEntry> entries,
-                          std::size_t embedded_count) {
   base_ = std::move(entries);
-  base_embedded_count_ = std::min(embedded_count, base_.size());
   unmapped_ = base_;
 }
-
-std::size_t Metadata::baseEmbeddedCount() const { return base_embedded_count_; }
 
 void Metadata::recomputeUnmapped() {
   unmapped_.clear();

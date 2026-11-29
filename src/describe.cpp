@@ -429,20 +429,6 @@ Result<PropertyMap> build_map(std::string_view query) {
   return map;
 }
 
-std::vector<CastCandidate> all_cast_candidates(const Metadata& metadata,
-                                               std::string_view file_type,
-                                               const Capabilities* caps) {
-  CastOptions options;
-  std::vector<CastCandidate> out;
-  for (const CastDirection direction :
-       {CastDirection::up, CastDirection::down, CastDirection::side}) {
-    auto rows = internal::evaluate_casts(metadata, direction, options, file_type,
-                                         caps);
-    out.insert(out.end(), rows.begin(), rows.end());
-  }
-  return out;
-}
-
 }  // namespace
 
 Result<PropertyMap> describe(std::string_view property_id) {
@@ -455,19 +441,14 @@ Result<PropertyMap> describe(std::string_view property_id,
   if (!mapped.ok()) {
     return mapped.error();
   }
-  Result<Metadata> read_result = read(media);
+  ReadOptions read_options;
+  read_options.report_casts = true;
+  Result<Metadata> read_result = read(media, read_options);
   if (!read_result.ok()) {
     return read_result.error();
   }
   Metadata metadata = std::move(read_result).value();
-  std::optional<Capabilities> caps;
-  std::string file_type;
-  if (const auto discovered = capabilities(media); discovered.ok()) {
-    caps = discovered.value();
-    file_type = caps->file_type;
-  }
-  const Capabilities* caps_ptr = caps ? &*caps : nullptr;
-  const auto candidates = all_cast_candidates(metadata, file_type, caps_ptr);
+  const auto& candidates = metadata.castCandidates();
   PropertyMap map = std::move(mapped).value();
   for (PropertyDescription& description : map.properties) {
     fill_description(description, metadata, candidates);

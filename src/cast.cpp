@@ -47,23 +47,25 @@ Result<CastReport> cast(const std::filesystem::path& media, CastDirection direct
     caps = discovered.value();
   }
   const Capabilities* caps_ptr = caps ? &*caps : nullptr;
+  const internal::CastCarriers carriers{&asset.embedded, asset.sidecar()};
   auto candidates = internal::evaluate_casts(value, direction, options,
-                                             asset.file_type, caps_ptr);
+                                             asset.file_type, caps_ptr, &carriers);
   if (options.dry_run) {
     value.assignCastCandidates(candidates);
     return make_report(std::move(value), std::move(candidates));
   }
 
   BaseChanges extra;
-  internal::apply_cast_candidates(value, candidates, options, &extra);
+  internal::apply_cast_candidates(value, candidates, options, &extra, &carriers);
   for (const CastCandidate& candidate : candidates) {
     if (candidate.group == "regionsPeople" && direction == CastDirection::up) {
-      internal::record_upcast_provenance(value, candidate, asset.backend_id);
+      internal::record_upcast_provenance(value, candidate, asset.backend_id,
+                                        &carriers);
     }
   }
   (void)extra;
   candidates = internal::evaluate_casts(value, direction, options, asset.file_type,
-                                        caps_ptr);
+                                        caps_ptr, &carriers);
   value.assignCastCandidates(candidates);
 
   WriteOptions write_options;

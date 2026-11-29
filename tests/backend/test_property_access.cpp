@@ -78,12 +78,12 @@ int main() {
   const std::filesystem::path jpeg = root / "jpeg/minimal.jpg";
   const std::filesystem::path temp = std::filesystem::temp_directory_path();
   const std::filesystem::path bmp = temp / "umm-access.bmp";
-  const std::filesystem::path gif = temp / "umm-access.gif";
+  const std::filesystem::path tga = temp / "umm-access.tga";
   const std::filesystem::path crw = temp / "umm-access.crw";
   const std::filesystem::path xmp = temp / "umm-access.xmp";
   const std::filesystem::path mp4 = temp / "umm-access.mp4";
   touch(bmp);
-  touch(gif);
+  touch(tga);
   touch(crw);
   touch(xmp);
   touch(mp4);
@@ -129,11 +129,11 @@ int main() {
               << '\n';
     return fail("BMP embedded container_read_only");
   }
-  const auto gif_embedded = umm::propertyAccess(
-      gif, "iptc.photo.title", umm::StoragePolicy::embedded_only);
-  if (!gif_embedded.ok() || gif_embedded.value().reason !=
+  const auto tga_embedded = umm::propertyAccess(
+      tga, "iptc.photo.title", umm::StoragePolicy::embedded_only);
+  if (!tga_embedded.ok() || tga_embedded.value().reason !=
                                 umm::AccessReason::policy_requires_sidecar) {
-    return fail("GIF policy_requires_sidecar");
+    return fail("TGA policy_requires_sidecar");
   }
 
   const auto device = umm::propertyAccess(
