@@ -69,10 +69,11 @@ Same-tier means the same metadata family after mapping (XMP vs XMP, IIM vs IIM,
 EXIF vs EXIF). Two unequal XMP encodings of one property are `conflict`.
 Cross-family disagreement is `reconciled` using the precedence row.
 
-A representation always wins over a read-time upcast. `ReadOptions::upcast`
-fills an empty canonical target from a named up group in memory only. It does
-not replace a value that reconcile already produced, and it does not write the
-file.
+Replacement read-time upcasts do not overwrite a canonical value produced by
+reconcile. `hierarchicalKeywords` and `regionsPeople` instead union missing
+keywords or names into their respective existing canonical lists, retaining
+existing values. `ReadOptions::upcast` applies named groups in memory only; it
+does not write the file.
 
 ## Phase 1 properties
 
@@ -363,6 +364,11 @@ and UserData `GPSCoordinates` are **not** representations of `locationShot`
 GPS (C7); they are the `capturePosition` cast group. Upcast to fill
 `locationShot[0]` GPS; default `umm::write` on video downcasts
 `capturePosition` when `[0]` has GPS.
+Keys location is eligible only when `location.role` is zero or absent (H18).
+ExifTool's Keys `GPSCoordinates` is the Keys `location.ISO6709` base key;
+derived Composite GPS is not treated as an independent EXIF GPS source when
+QuickTime location or its role is present. Independently stored UserData and
+EXIF GPS remain eligible.
 
 **Write-sync:** XMP LocationCreated struct only. QuickTime GPS is written only
 by the `capturePosition` downcast.

@@ -350,7 +350,10 @@ std::optional<BaseKey> map_exiftool_tag(std::string_view json_key) {
     return key;
   }
   if (is_quicktime_group(group)) {
-    const std::string mapped = mapped_quicktime_tag(alias_quicktime_tag(group, tag));
+    std::string mapped = mapped_quicktime_tag(alias_quicktime_tag(group, tag));
+    if (group == "Keys" && mapped == "GPSCoordinates") {
+      mapped = "location.ISO6709";
+    }
     if (!mapped.empty()) {
       key.family = "QuickTime";
       if (group == "QuickTime") {

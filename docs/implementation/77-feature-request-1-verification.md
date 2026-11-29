@@ -66,19 +66,15 @@ platform. In particular:
   supported-types page and individual generated property pages are outside
   that heading inventory; generated reference drift has separate contract
   tests.
-- The reconciliation policy's general read-upcast rule says existing
-  representations are never changed, but `hierarchicalKeywords` and
-  `regionsPeople` union names or keywords into existing values; the former is
-  separately described later in the policy. Clarify the general rule and
-  cover the people-region exception.
-- The user guide's `personShown` description says it uses the WithDetails
-  list, while its Face tagging section also describes the flat-name union.
-  Align the cross-media description with that behavior.
-- The user guide claims all malformed files return `format_corrupt` and that
-  every supported write preserves the digest. The JPEG walker and
-  `test_digest.cpp` allow a digest for truncated scan data; write invariance
-  is only tested on representative JPEG title writes. Narrow these claims
-  or add evidence before release.
+- **Resolved in documentation:** the reconciliation policy now names the
+  `hierarchicalKeywords` and `regionsPeople` union exceptions. The user
+  guide's `personShown` description now matches the provenance-gated merge in
+  `src/metadata.cpp`; see `test_upcast.cpp` and `test_cast.cpp`.
+- **Resolved in documentation:** the public digest header, user guide and
+  release notes now qualify malformed-file detection; the guide also qualifies
+  digest write coverage. `test_digest.cpp` allows a digest for a truncated
+  JPEG scan, and `test_digest_backend.cpp` checks representative JPEG title
+  writes. Full write-invariance evidence remains an acceptance gap.
 - The packaging guide points to notice, source-manifest and reconfiguration
   tests; its complete prose and platform-specific deployment behavior are
   not independently established by the heading audit.
