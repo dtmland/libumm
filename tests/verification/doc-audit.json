@@ -59,6 +59,13 @@
   },
   {
    "document": "docs/user/guide.md",
+   "heading": "Face tagging",
+   "tests": [
+    "tests/backend/test_upcast.cpp"
+   ]
+  },
+  {
+   "document": "docs/user/guide.md",
    "heading": "Shifting capture times",
    "tests": [
     "tests/unit/test_value.cpp"
@@ -331,7 +338,7 @@
   },
   {
    "document": "docs/reconciliation-policy.md",
-   "heading": "Video (MP4/MOV)",
+   "heading": "Video (MP4/MOV/AVI/MKV/WAV/ASF)",
    "tests": [
     "tests/backend/test_read.cpp",
     "tests/backend/test_casting_verification.cpp"

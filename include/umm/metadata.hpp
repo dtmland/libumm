@@ -5,6 +5,7 @@
 // distinct instances are fine; do not share one instance across threads.
 #pragma once
 
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -176,7 +177,10 @@ class Metadata {
   std::optional<PropertyValue> licensor() const;  // cross-media: photo list ↔ video single; >1 on video errors
   std::optional<PropertyValue> locationCreated() const;  // full Location struct; camera GPS on [0]; video locationShot drops gpsAltitudeRef
   std::optional<PropertyValue> locationShown() const;    // full Location struct (photo locationShownInTheImage / video locationShown)
-  std::optional<PropertyValue> personShown() const;      // cross-media: iptc.photo.personShownInTheImageWithDetails / iptc.video.personShown
+  // Photo: detailed people, plus name-only entries supplied by a regionsPeople
+  // upcast; video: iptc.video.personShown. Existing detailed entries win.
+  // A conflict in either contributing property remains a conflict.
+  std::optional<PropertyValue> personShown() const;
   std::optional<PropertyValue> productShown() const;     // cross-media: iptc.photo.productShownInTheImage / iptc.video.productShown
   std::optional<PropertyValue> shownEvent() const;       // cross-media: eventName+eventIdentifier ↔ iptc.video.shownEvent
   std::optional<PropertyValue> registryEntry() const;    // cross-media: iptc.photo.imageRegistryEntry / iptc.video.registryEntry
@@ -237,6 +241,10 @@ class Metadata {
   std::optional<std::string> dumpValue(const BaseKey& key) const;
   // Filled by umm::read from the backend BaseDocument. Not a write API.
   void assignBase(std::vector<BaseEntry> entries);
+  // Read pipeline hook: entries before embedded_count are from the media;
+  // subsequent entries are from its sidecar.
+  void assignBase(std::vector<BaseEntry> entries, std::size_t embedded_count);
+  std::size_t baseEmbeddedCount() const;
   // Recompute dumpUnmapped() from dumpAll() vs property sources. Called by
   // umm::read after reconciliation.
   void recomputeUnmapped();
@@ -256,6 +264,7 @@ class Metadata {
 
   std::map<std::string, PropertyValue> properties_;
   std::vector<BaseEntry> base_;
+  std::size_t base_embedded_count_{0};
   std::vector<BaseEntry> unmapped_;
   std::vector<CastCandidate> cast_candidates_;
   TechnicalInfo technical_{};

@@ -9,9 +9,29 @@ against the current sources before implementing.
 These requests come from a desktop application that organizes large local
 photo and video libraries.
 
-**Status (v0.2.0):** U1, U4, and U9 shipped. U7 is partial — the thread-safety
-and `configureExifTool` contract is documented; the packaging guide is session 72.
-U2, U3, U5, U6, U8, and U10–U14 are not in this version.
+**Current work (session 77 audit):** The requests below retain their original
+v0.1.2 context. The table describes implementation and evidence in the current
+tree, not a release claim. “Partial” includes implemented behavior whose full
+original acceptance criterion has not been demonstrated. See the
+[decisions](analysis/2026-11-26-feature-request-1-decisions.md) for accepted
+scope and [divergence ledger](../tests/verification/ledger.json) for backend gaps.
+
+| Request | Current status and acceptance evidence |
+| --- | --- |
+| U1 | Partial verification. Public headers document thread safety; [`test_parallel_read.cpp`](../tests/backend/test_parallel_read.cpp) compares serial and eight concurrent reads of JPEG on both backends and MP4 on ExifTool; CI configures TSan. [`test_exiftool_pool.cpp`](../tests/backend/test_exiftool_pool.cpp) checks two live children and reaping after reconfiguration; [`test_exiftool_read.cpp`](../tests/backend/test_exiftool_read.cpp) checks a single child's `command_timeout`. The pool test does not assert the timed-out workers' results or test process shutdown, and the parallel test repeats individual fixtures rather than an N-fixture matrix. |
+| U2 | Partial. [`test_technical.cpp`](../tests/backend/test_technical.cpp) checks JPEG, DNG and MP4/MOV values, sources and absence; [`test_tier_b.cpp`](../tests/backend/test_tier_b.cpp) checks HEIC and CR3 pixel size and source. Broader per-field coverage across real HEIC and RAW formats remains unverified. Bundled Exiv2 video technical fields are absent ([ledger](../tests/verification/ledger.json), `exiv2-video-technical-view`). |
+| U3 | Partial against the original “without ExifTool” request: F10 records that the Exiv2 video spike was unsuitable, so the bundled build keeps video support off. [`test_upcast.cpp`](../tests/backend/test_upcast.cpp) checks duration, frame size and orientation on MP4/MOV using ExifTool and the Exiv2 gap; the `videoTechnical` upcast is opt-in. |
+| U4 | Partial verification. [`test_property_access.cpp`](../tests/backend/test_property_access.cpp) checks reason codes and a representative type/property/policy agreement matrix, not every supported type and property in every backend configuration. The [user guide](user/guide.md#enabling-editor-controls) documents reason strings and minor-version stability. |
+| U5 | Byte-buffer reads implemented; incremental streams are not. [`test_read_bytes.cpp`](../tests/backend/test_read_bytes.cpp) compares representative path and byte reads per available backend, skipping unsuccessful path reads. |
+| U6 | In progress (session 76); not complete in this audit. F15 limits editing these types to sidecars, rather than embedded writes. |
+| U7 | Guidance is in [`install.md`](sysadmin/install.md#shipping-an-application-that-links-libumm), including notices, corresponding source, discovery and reconfiguration. [`test_notices.py`](../tests/build/test_notices.py) checks notice and source-manifest contracts; [`test_exiftool_pool.cpp`](../tests/backend/test_exiftool_pool.cpp) exercises reconfiguration. |
+| U8 | Implemented; [`test_value.cpp`](../tests/unit/test_value.cpp) covers round trips at each supported precision, leap/day boundaries, offset conversion and unknown offsets. Year and year-month accept only zero shifts. |
+| U9 | Partial verification. [`test_exiftool_cancel.cpp`](../tests/backend/test_exiftool_cancel.cpp) checks cancellation, child count, recovery and an unchanged original; [`test_cancel.cpp`](../tests/unit/test_cancel.cpp) checks cancellation before rename. The in-flight test sets an error message on a slow read but asserts only the error code, so it does not enforce its 500 ms bound. Mixed-carrier cancellation can leave a committed first carrier (F3). |
+| U10 | Partial verification. [`test_read.cpp`](../tests/backend/test_read.cpp) compares selected scan ids with full reads across available fixtures and backends; [`test_read_many.cpp`](../tests/backend/test_read_many.cpp) checks ordering, errors, cancellation and representative equivalence. The [recorded benchmark](user/guide.md#fast-scans) shows JPEG and MP4 timings, but HEIC was unavailable; [`read_bench.cpp`](../tests/bench/read_bench.cpp) reports timings without asserting a speedup. |
+| U11 | Implemented with platform guarantees documented in the [user guide](user/guide.md#durable-writes). [`test_atomic_write.cpp`](../tests/unit/test_atomic_write.cpp) injects failures before file sync and after rename; power-loss durability is not tested. |
+| U12 | Partial verification. [`test_upcast.cpp`](../tests/backend/test_upcast.cpp) checks XP, PNG, QuickTime and hierarchical values and legacy write preservation; [`test_cast.cpp`](../tests/unit/test_cast.cpp) checks `exifUserComment` candidates. The [fixture manifest](../tests/fixtures/MANIFEST.md) records synthetic ExifTool-written layouts, not files written by each source application. The backend tests explicitly assert `castCandidates()` for XP and hierarchical keywords, not all five groups. Existing PNG and QuickTime Exiv2 limitations are in the ledger. |
+| U13 | In progress (session 70); not complete in this audit. F13 specifies no MWG write mirroring and no planned video regions. |
+| U14 | Partial verification. [`test_digest.cpp`](../tests/unit/test_digest.cpp) checks fixture digests and a PNG payload-byte change; [`test_digest_backend.cpp`](../tests/backend/test_digest_backend.cpp) cross-checks five fixtures against ExifTool and checks JPEG title writes. It does not prove invariance for every write, supported type or property, nor sample changes for every type. F15 limits support to JPEG, PNG, WebP and MP4/MOV; other types return unsupported. |
 
 ## What the caller needs from metadata
 

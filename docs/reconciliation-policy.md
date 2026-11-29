@@ -290,11 +290,19 @@ up-cast.
   `iptc.photo.keywords` — existing keywords keep their order, missing leaves are
   appended, and duplicates are dropped. Up only; one-way.
 
-## Video (MP4/MOV)
+## Video (MP4/MOV/AVI/MKV/WAV/ASF)
 
-Sniffed file types `MP4` and `MOV` select the `iptc.video.*` domain instead of
-`iptc.photo.*`. Shared XMP encodings (`dc:description`, `photoshop:DateCreated`)
-must not populate photo properties on a video file.
+Sniffed file types `MP4`, `MOV`, `AVI`, `MKV`, `WAV`, and `ASF` select the
+`iptc.video.*` domain instead of `iptc.photo.*`; BMP selects photo. Shared XMP
+encodings (`dc:description`, `photoshop:DateCreated`) must not populate photo
+properties on a video file. AVI and WAV can contain XMP in RIFF `_PMX`, and ASF
+can contain XMP in its XMP object; these use the same registry mappings as other
+XMP. RIFF INFO and Matroska tags do not become representations merely because
+their names resemble canonical properties. WAV uses VMH audio properties.
+BMP, AVI, MKV, WAV, and ASF are sidecar-only for writes.
+For these containers, `propertyAccess` under `embedded_only` reports
+`container_read_only`; with a sidecar-enabled policy it reports the outcome of
+the sidecar write instead.
 
 ### Read precedence (video)
 

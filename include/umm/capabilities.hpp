@@ -28,6 +28,9 @@ enum class StoragePolicy {
 };
 
 // Why a property can or cannot be written (decision F5). Append-only.
+// For embedded_only, container_read_only includes types recommended for
+// sidecars that have no embedded metadata writer in any backend. A sidecar may
+// still be writable under a different policy.
 enum class AccessReason {
   ok,
   unknown_property,

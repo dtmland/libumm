@@ -40,14 +40,14 @@ This is the list. `umm::capabilities`, `umm::read` / `get`, and `umm::write` / `
 | MRW | .mrw | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read) |
 | SR2 | .sr2 | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read) |
 | GIF | .gif | yes | yes | direct (photo) | ExifTool (preferred), Exiv2 (identify only) |
-| BMP | .bmp | yes | no | — | ExifTool (preferred, read), Exiv2 (identify only) |
+| BMP | .bmp | yes | sidecar | — | ExifTool (preferred, read), Exiv2 (identify only) |
 | TGA | .tga | no | no | — | Exiv2 (preferred, identify only) |
-| MOV | .mov | yes | yes | direct + cast (video) | ExifTool (preferred), Exiv2 (rudimentary read) |
-| MP4 | .mp4 | yes | yes | direct + cast (video) | ExifTool (preferred), Exiv2 (rudimentary read) |
-| MKV | .mkv | yes | no | — | ExifTool (preferred, read), Exiv2 (rudimentary read) |
-| AVI | .avi | yes | no | — | ExifTool (preferred, read), Exiv2 (rudimentary read) |
-| WAV | .wav | yes | no | — | ExifTool (preferred, read), Exiv2 (rudimentary read) |
-| ASF | .asf | yes | no | — | ExifTool (preferred, read), Exiv2 (rudimentary read) |
+| MOV | .mov | yes | yes | direct + cast (video) | ExifTool (preferred), Exiv2 (rudimentary read, video build only) |
+| MP4 | .mp4 | yes | yes | direct + cast (video) | ExifTool (preferred), Exiv2 (rudimentary read, video build only) |
+| MKV | .mkv | yes | sidecar | — | ExifTool (preferred, read), Exiv2 (rudimentary read, video build only) |
+| AVI | .avi | yes | sidecar | direct (video) | ExifTool (preferred, read), Exiv2 (rudimentary read, video build only) |
+| WAV | .wav | yes | sidecar | direct (video) | ExifTool (preferred, read), Exiv2 (rudimentary read, video build only) |
+| ASF | .asf | yes | sidecar | direct (video) | ExifTool (preferred, read), Exiv2 (rudimentary read, video build only) |
 
 **Read** — `yes` if at least one backend can read metadata (`umm::read` / `get`). Identify-only recognition (MIME type and dimensions, no metadata categories) is `no`.
 
@@ -61,13 +61,14 @@ This is the list. `umm::capabilities`, `umm::read` / `get`, and `umm::write` / `
 
 **Canonical** — whether container metadata is a representation or only a cast. This is not a promise that a given file contains those tags.
 
-- `direct (photo)` — the container can hold EXIF, IPTC IIM, and/or XMP representations of `iptc.photo.*`. Every type here except MP4 and MOV is the photo domain (`src/core/media_domain.hpp`). `umm::read` / `get` reconcile those automatically. Windows XP* / UserComment (`Exif.*`), PNG text (`ExifTool.PNG.*`, `Png.Text.*`), and Lightroom hierarchical keywords (`Xmp.lr.hierarchicalSubject`) are upcasts, not representations.
+- `direct (photo)` — the container can hold EXIF, IPTC IIM, and/or XMP representations of `iptc.photo.*`. `umm::read` / `get` reconcile those automatically. Windows XP* / UserComment (`Exif.*`), PNG text (`ExifTool.PNG.*`, `Png.Text.*`), Lightroom hierarchical keywords (`Xmp.lr.hierarchicalSubject`), and MWG / Microsoft people regions (`Xmp.mwg-rs.*`, `Xmp.MP.*`) are upcasts, not representations.
+- `direct (video)` — AVI, WAV, and ASF use `iptc.video.*` and can carry XMP representations; embedded writes are not supported.
 - `direct + cast (video)` — MP4 and MOV use `iptc.video.*`. XMP and Video Metadata Hub QuickTime keys are representations. Container GPS, movie-header dates, recording-device tags, technical facts (duration, frame size, frame rate, coding, audio, rotation), and QuickTime user-data text (`QuickTime.UserData.*`) are casts (`registry/casts/`); they are not filled unless casting is requested. Default video writes downcast `capturePosition`. Exiv2 synthetic `Xmp.video.*` and `Xmp.audio.*` keys are cast sources only and are never written.
 - `—` — no representation family and no cast rule. Backends may still return base tags (`dumpAll()` / `dumpUnmapped()`).
 
 Photo side casts (`locationShownLegacy`, `personShown`, `creatorImageCreator`) copy between canonical properties that are already direct. They are not a separate container-coverage flag.
 
-**Tools** — backends that read or write metadata for the type. Names are the `exiv2` (libexiv2) and `exiftool` backend ids. A name with no role, or only **preferred**, can both read and write. **read** means that backend does not write. **preferred** is what `umm::read` / `umm::write` select when `backend` is empty and that backend is available; otherwise the first available backend. An explicit `backend` is a hard pin. Exiv2 video read is rudimentary and is not the canonical path. **BMFF build** means Exiv2 read needs `enable_bmff`.
+**Tools** — backends that read or write metadata for the type. Names are the `exiv2` (libexiv2) and `exiftool` backend ids. A name with no role, or only **preferred**, can both read and write. **read** means that backend does not write. **preferred** is what `umm::read` / `umm::write` select when `backend` is empty and that backend is available; otherwise the first available backend. An explicit `backend` is a hard pin. Exiv2 video read is rudimentary and disabled in the bundled build. **BMFF build** means Exiv2 read needs `enable_bmff`.
 
 ISO BMFF whose brand is not HEIC, HEIF, AVIF, CR3, JXL, or QuickTime is sniffed as MP4. Section 4 lists extra ExifTool containers that this table does not route.
 

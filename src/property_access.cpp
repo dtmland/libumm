@@ -166,6 +166,15 @@ AccessReason reason_for_error(const Error& error, const Capabilities* caps,
   }
   if (error.message.find("embedded writes are not available for this type") !=
       std::string::npos) {
+    if (caps && caps->sidecar_recommended) {
+      bool has_embedded_writer = false;
+      for (const BackendCapability& row : caps->backends) {
+        has_embedded_writer = has_embedded_writer || row_can_write(row);
+      }
+      if (!has_embedded_writer) {
+        return AccessReason::container_read_only;
+      }
+    }
     // Probe a sidecar write without pinning a preferred backend that cannot
     // run. A container with no embedded writer can still store the property
     // beside the file when any available backend can write XMP.

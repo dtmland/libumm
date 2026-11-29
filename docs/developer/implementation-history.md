@@ -1,9 +1,9 @@
 # Implementation history
 
-libumm was built in 35 session-sized work packages (2026-09), grouped into stages. All
-sessions are **complete**. This document consolidates the former `docs/implementation/`
-session docs and the progress tracker into one summary; the full design rationale and
-decision IDs (S/M/R/P series) remain in the dated records under
+The initial implementation was built in 35 session-sized work packages (2026-09),
+grouped into stages; those sessions are complete. Later stages are summarized below.
+This document consolidates the session history; the full design rationale and
+decision IDs remain in the dated records under
 [docs/analysis/](../analysis/).
 
 ## Standing constraints
@@ -31,6 +31,9 @@ These rules were applied throughout and still govern changes:
 - **Write safety:** temp file + atomic rename / `ReplaceFileW` (M3).
 - **Base vs RAW (C18):** file-stored metadata is base metadata (`BaseKey` / `BaseEntry`). Unmapped means not consumed as a representation (`dumpUnmapped()`). RAW means camera image formats only.
 - **Representation versus cast (C7):** a base key is a representation only when IPTC TR, VMH, Mapping Guidelines, MWG, or the XMP of those EXIF tags defines the link. Other links are opt-in casts (`registry/casts/`, `umm::cast`). Movie-header `CreateDate` and QuickTime GPS are casts, not `dateCreated` / GPS representations.
+- **Legacy write-sync (F12):** canonical writes do not update or remove XP tags,
+  EXIF UserComment, PNG text, QuickTime user data, or Lightroom hierarchical
+  subjects. Their upcasts are opt-in; disagreements remain visible.
 - **No EXIF canonical domain (C17):** there is no `exif.*` property domain. Camera GPS is Location GPS (`locationCreated[0]` on photos; `capturePosition` on video).
 - End-user ExifTool acquisition is system-native `sh` + PowerShell scripts under
   `tools/get-exiftool/`, not Python (P3, P9).
@@ -55,6 +58,7 @@ These rules were applied throughout and still govern changes:
 | **13 — Cross-media accessors (Phase 2)** | 36–42 | `MediaDomain` on `Metadata`; generated photo↔video accessor map; table-driven video reconcile/write-sync; Tier 1–3 convenience accessors; catalog contract + JPEG/MP4/MOV matrix. `objectShown` stays deferred (title↔name only). |
 | **14 — Canonical model and casting** | 43–51 | Base-metadata terminology and dump views (C13, C18); full registry-id read; Location structs and GPS as Location GPS; cast engine and first rule set; `umm::describe`; generated property reference; C19 real-device layout fixtures and backend verification matrix (C15). |
 | **15 — Concurrency, cancellation, property access** | 52–59 | Thread-safety contract (F1); ExifTool process pool and serialized Exiv2 (F2); `CancelToken` and deadlines (F3–F4); `propertyAccess` reason codes (F5). v0.2.0. |
+| **16 — Read and comparison enhancements** | 60–69, 71–75 implemented; 70, 76–77 pending | DateTime helpers; selective and batched reads; opt-in read-time upcasts; video and technical views; legacy text and hierarchical keyword casts; durable writes; packaging guidance; payload digest, metadata diff and file comparison; buffer reads. Session 70 (people regions) and 76 (additional type mappings and sidecars) remain pending verification. Session 77 release verification and v0.3.0 remain pending. |
 
 ## Conventions worth keeping
 
@@ -74,7 +78,7 @@ These rules were applied throughout and still govern changes:
 ## Where the details live
 
 - Design decisions and reviews: [docs/analysis/](../analysis/) (dated records; decision IDs
-  S1–S4, M1–M7, R1–R8, P1–P9, C1–C19). The original concept and build plans are archived there as
+  S1–S4, M1–M7, R1–R8, P1–P9, C1–C19, F1–F16). The original concept and build plans are archived there as
   [concept.md](../analysis/concept.md) and [build-plan.md](../analysis/build-plan.md).
   Casting and the layer model: [canonical-model.md](canonical-model.md) and
   [2026-10-03-casting-and-canonical-model-decisions.md](../analysis/2026-10-03-casting-and-canonical-model-decisions.md).

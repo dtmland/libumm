@@ -347,6 +347,92 @@ int test_video_embedded_vs_sidecar() {
   return 0;
 }
 
+int test_read_only_types() {
+  for (const std::string kind : {"bmp", "mkv", "avi", "wav", "asf"}) {
+    const auto source = raw_fixtures_dir() / "read-only" / kind;
+    const auto media = copy_named(source / ("sample." + kind),
+                                  "read-only-" + kind + "." + kind);
+    const auto sidecar = umm::sidecarPath(media);
+    std::filesystem::copy_file(source / "sample.xmp", sidecar,
+                               std::filesystem::copy_options::overwrite_existing);
+    const auto before = read_bytes(media);
+    const auto embedded = umm::read(media, ropts("exiftool", false));
+    if (!embedded.ok()) {
+      std::fprintf(stderr, "%s embedded read: %s\n", kind.c_str(),
+                   embedded.error().message.c_str());
+      return 1;
+    }
+    const bool video = kind != "bmp";
+    if (embedded.value().mediaDomain() !=
+        (video ? umm::MediaDomain::video : umm::MediaDomain::photo)) {
+      return fail("read-only media domain");
+    }
+    if (kind == "avi" || kind == "wav" || kind == "asf") {
+      const auto title = embedded.value().title();
+      const auto* alt = title ? std::get_if<umm::LangAlt>(&title->value.data) : nullptr;
+      if (!alt || alt->at("x-default") != "Embedded title") {
+        std::fprintf(stderr, "%s embedded XMP not reconciled\n", kind.c_str());
+        return 1;
+      }
+    }
+    const auto paired = umm::read(media, ropts("exiftool"));
+    if (!paired.ok() || !paired.value().title() ||
+        !has_container(*paired.value().title(), "sidecar")) {
+      return fail("read-only paired sidecar read");
+    }
+    umm::Metadata metadata;
+    metadata.setMediaDomain(video ? umm::MediaDomain::video
+                                  : umm::MediaDomain::photo);
+    if (!metadata.setTitle({{"x-default", "Updated title"}}).ok()) {
+      return fail("read-only setTitle");
+    }
+    const auto denied =
+        umm::write(media, metadata, wopts("exiftool", umm::StoragePolicy::embedded_only));
+    if (denied.ok() || denied.error().code != umm::ErrorCode::unsupported_capability) {
+      return fail("read-only embedded write must fail");
+    }
+    const auto access = umm::propertyAccess(
+        media, video ? "iptc.video.title" : "iptc.photo.title",
+        umm::StoragePolicy::embedded_only);
+    if (!access.ok() || access.value().reason != umm::AccessReason::container_read_only) {
+      return fail("embedded-only property reports read-only container");
+    }
+    for (const auto policy : {umm::StoragePolicy::preferred,
+                              umm::StoragePolicy::sidecar_only,
+                              umm::StoragePolicy::sidecar_required}) {
+      const auto allowed = umm::propertyAccess(
+          media, video ? "iptc.video.title" : "iptc.photo.title", policy);
+      if (!allowed.ok() || allowed.value().reason != umm::AccessReason::ok ||
+          allowed.value().access != umm::Access::read_write) {
+        return fail("sidecar-enabled property access");
+      }
+    }
+    std::filesystem::remove(sidecar);
+    const auto written =
+        umm::write(media, metadata, wopts("exiftool", umm::StoragePolicy::preferred));
+    if (!written.ok() || written.value().decision.method !=
+                             umm::StorageDecision::Method::sidecar ||
+        read_bytes(media) != before || !std::filesystem::exists(sidecar)) {
+      return fail("read-only preferred sidecar write");
+    }
+    const auto sidecar_read = umm::read(sidecar, ropts("exiftool"));
+    const auto sidecar_title = sidecar_read.ok() ? sidecar_read.value().title()
+                                                 : std::nullopt;
+    const auto* sidecar_alt = sidecar_title
+                                  ? std::get_if<umm::LangAlt>(&sidecar_title->value.data)
+                                  : nullptr;
+    if (!sidecar_alt || sidecar_alt->at("x-default") != "Updated title") {
+      return fail("read-only sidecar value");
+    }
+    const auto round = umm::read(media, ropts("exiftool"));
+    if (!round.ok() || !round.value().title() ||
+        !has_container(*round.value().title(), "sidecar")) {
+      return fail("read-only sidecar round trip");
+    }
+  }
+  return 0;
+}
+
 int check_backend(const std::string& backend) {
   if (const int rc = test_paired_read(backend); rc != 0) {
     return rc;
@@ -377,6 +463,9 @@ int check_backend(const std::string& backend) {
     return rc;
   }
   if (backend == "exiftool") {
+    if (const int rc = test_read_only_types(); rc != 0) {
+      return rc;
+    }
     if (const int rc = test_video_embedded_vs_sidecar(); rc != 0) {
       return rc;
     }

@@ -78,10 +78,12 @@ int main() {
   const std::filesystem::path jpeg = root / "jpeg/minimal.jpg";
   const std::filesystem::path temp = std::filesystem::temp_directory_path();
   const std::filesystem::path bmp = temp / "umm-access.bmp";
+  const std::filesystem::path gif = temp / "umm-access.gif";
   const std::filesystem::path crw = temp / "umm-access.crw";
   const std::filesystem::path xmp = temp / "umm-access.xmp";
   const std::filesystem::path mp4 = temp / "umm-access.mp4";
   touch(bmp);
+  touch(gif);
   touch(crw);
   touch(xmp);
   touch(mp4);
@@ -106,8 +108,9 @@ int main() {
   const auto bmp_preferred = umm::propertyAccess(bmp, "iptc.photo.title",
                                                  umm::StoragePolicy::preferred);
   if (!bmp_preferred.ok() ||
-      bmp_preferred.value().reason != umm::AccessReason::container_read_only) {
-    return fail("container_read_only");
+      bmp_preferred.value().reason != umm::AccessReason::ok ||
+      bmp_preferred.value().access != umm::Access::read_write) {
+    return fail("BMP preferred sidecar");
   }
 
   const auto xmp_embedded = umm::propertyAccess(
@@ -120,11 +123,17 @@ int main() {
   const auto bmp_embedded = umm::propertyAccess(
       bmp, "iptc.photo.title", umm::StoragePolicy::embedded_only);
   if (!bmp_embedded.ok() || bmp_embedded.value().reason !=
-                                umm::AccessReason::policy_requires_sidecar) {
+                                umm::AccessReason::container_read_only) {
     std::cerr << (bmp_embedded.ok() ? umm::to_string(bmp_embedded.value().reason)
                                     : bmp_embedded.error().message)
               << '\n';
-    return fail("policy_requires_sidecar");
+    return fail("BMP embedded container_read_only");
+  }
+  const auto gif_embedded = umm::propertyAccess(
+      gif, "iptc.photo.title", umm::StoragePolicy::embedded_only);
+  if (!gif_embedded.ok() || gif_embedded.value().reason !=
+                                umm::AccessReason::policy_requires_sidecar) {
+    return fail("GIF policy_requires_sidecar");
   }
 
   const auto device = umm::propertyAccess(

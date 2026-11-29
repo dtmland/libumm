@@ -103,6 +103,7 @@ read-pipeline hook, not a write API.
 | `videoTechnical` | up | One-way QuickTime duration, frame size, rate, coding, audio, rotation → VMH technical ids (H11). Multi-target; provenance is the target's own source key |
 | `locationShownLegacy` | side | Legacy city/state/country/countryCode/sublocation ↔ `locationShownInTheImage[0]` (H3, H14; MWG Location Shown) |
 | `personShown` | side | `personShownInTheImage` ↔ details `name` (H4 union) |
+| `regionsPeople` | up | MWG Face names and Microsoft people names → `personShownInTheImage` (F13, H4); no region synchronization |
 | `creatorImageCreator` | side | `creator` ↔ `imageCreator[*].imageCreatorName` (H4 union) |
 | `windowsXP` | up | `XPTitle` / `XPComment` / `XPSubject` / `XPKeywords` / `XPAuthor` → photo title, description, keywords, creator (H5, H7, H17). One candidate per target |
 | `exifUserComment` | up | `UserComment` → photo description; `approximate` (H16). Does not replace a nonempty description |

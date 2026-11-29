@@ -162,6 +162,40 @@ int main() {
       by_webp.value().file_type != "WEBP") {
     return fail("path extension PNG/WEBP");
   }
+  for (const char* type : {"BMP", "MKV", "AVI", "WAV", "ASF"}) {
+    const auto caps = umm::capabilitiesForType(type);
+    if (!caps.ok() || !caps.value().sidecar_recommended ||
+        caps.value().preferred_backend != "exiftool") {
+      return fail("read-only type sidecar policy");
+    }
+    const auto* et = find_backend(caps.value(), "exiftool");
+    const bool xmp = std::string_view(type) == "AVI" ||
+                     std::string_view(type) == "WAV" ||
+                     std::string_view(type) == "ASF";
+    if (!et || et->categories.xmp != (xmp ? umm::Access::read : umm::Access::none)) {
+      return fail("read-only embedded XMP capability");
+    }
+  }
+  {
+    const auto dir = std::filesystem::temp_directory_path() / "umm-sniff-read-only";
+    std::filesystem::create_directories(dir);
+    for (const auto& pair : {
+             std::pair{"BMP", std::string("BM")},
+             std::pair{"AVI", std::string("RIFF\0\0\0\0AVI ", 12)},
+             std::pair{"WAV", std::string("RIFF\0\0\0\0WAVE", 12)},
+             std::pair{"MKV", std::string("\x1a\x45\xdf\xa3matroska", 12)},
+             std::pair{"ASF", std::string("\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c", 16)},
+         }) {
+      const auto path = dir / (std::string(pair.first) + ".bin");
+      std::ofstream out(path, std::ios::binary | std::ios::trunc);
+      out << pair.second << "xpacket";
+      out.close();
+      const auto caps = umm::capabilities(path);
+      if (!caps.ok() || caps.value().file_type != pair.first) {
+        return fail("read-only magic before embedded XMP");
+      }
+    }
+  }
   const auto by_dng = umm::capabilities(std::filesystem::path("photo.dng"));
   if (!by_dng.ok() || by_dng.value().file_type != "DNG" ||
       by_dng.value().preferred_backend != "exiv2" ||

@@ -20,7 +20,7 @@ LOC_KEYS = ("gps_exif", "named_place", "xmp_location", "container_gps", "geotiff
 READABLE = frozenset({"read", "read_write", "create"})
 WRITABLE = frozenset({"read_write", "create"})
 # Sniffed domain (src/core/media_domain.hpp): only these select iptc.video.*.
-VIDEO_DOMAIN = frozenset({"MP4", "MOV"})
+VIDEO_DOMAIN = frozenset({"MP4", "MOV", "AVI", "MKV", "WAV", "ASF"})
 # Container cast base keys (registry/casts/). Photo side casts are property-to-property.
 # A new prefix must also be named in the master-list Canonical bullet.
 CAST_BASE_PREFIXES = (
@@ -35,6 +35,8 @@ CAST_BASE_PREFIXES = (
     "ExifTool.PNG.",
     "Png.",
     "Xmp.lr.",
+    "Xmp.mwg-rs.",
+    "Xmp.MP.",
 )
 BACKEND_DISPLAY = {"exiv2": "Exiv2", "exiftool": "ExifTool"}
 ACCESS_CPP = {
@@ -436,6 +438,10 @@ def assert_container_cast_scope() -> None:
 
 def canonical_coverage(type_name: str, rows: list[dict[str, Any]]) -> str:
     if type_name in VIDEO_DOMAIN:
+        if type_name == "MKV":
+            return "—"
+        if type_name in {"AVI", "WAV", "ASF"}:
+            return "direct (video)"
         # XMP plus VMH QuickTime keys are representations. Container GPS,
         # movie-header dates, recording-device tags, and technical facts are
         # casts (canonical-model.md; registry/casts/).
@@ -465,7 +471,7 @@ def tool_label(backend_id: str, row: dict[str, Any], preferred: bool) -> str | N
         notes.append("preferred")
     if readable and not writable:
         if row.get("video") and backend_id == "exiv2":
-            notes.append("rudimentary read")
+            notes.append("rudimentary read, video build only")
         else:
             notes.append("read")
     if row.get("bmff") and readable:
@@ -559,11 +565,13 @@ def master_list_lines(
             "not a promise that a given file contains those tags.",
             "",
             "- `direct (photo)` — the container can hold EXIF, IPTC IIM, and/or XMP representations "
-            "of `iptc.photo.*`. Every type here except MP4 and MOV is the photo domain "
-            "(`src/core/media_domain.hpp`). `umm::read` / `get` reconcile those automatically. "
+            "of `iptc.photo.*`. `umm::read` / `get` reconcile those automatically. "
             "Windows XP* / UserComment (`Exif.*`), PNG text (`ExifTool.PNG.*`, `Png.Text.*`), "
-            "and Lightroom hierarchical keywords (`Xmp.lr.hierarchicalSubject`) "
+            "Lightroom hierarchical keywords (`Xmp.lr.hierarchicalSubject`), and MWG / Microsoft "
+            "people regions (`Xmp.mwg-rs.*`, `Xmp.MP.*`) "
             "are upcasts, not representations.",
+            "- `direct (video)` — AVI, WAV, and ASF use `iptc.video.*` and can carry "
+            "XMP representations; embedded writes are not supported.",
             "- `direct + cast (video)` — MP4 and MOV use `iptc.video.*`. XMP and Video Metadata Hub "
             "QuickTime keys are representations. Container GPS, movie-header dates, "
             "recording-device tags, technical facts (duration, frame size, frame rate, "
@@ -583,7 +591,7 @@ def master_list_lines(
             "both read and write. **read** means that backend does not write. **preferred** is what "
             "`umm::read` / `umm::write` select when `backend` is empty and that backend is available; "
             "otherwise the first available backend. An explicit `backend` is a hard pin. Exiv2 video "
-            "read is rudimentary and is not the canonical path. **BMFF build** means Exiv2 read needs "
+            "read is rudimentary and disabled in the bundled build. **BMFF build** means Exiv2 read needs "
             "`enable_bmff`.",
             "",
             "ISO BMFF whose brand is not HEIC, HEIF, AVIF, CR3, JXL, or QuickTime is sniffed as "

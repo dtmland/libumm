@@ -29,7 +29,12 @@ retrieval_date: 2026-09-27
 notes: BMFF types (AVIF, CR3, HEIF, HEIC) are an Exiv2 build option
 (enable_bmff=1). libumm acquires Exiv2 with EXIV2_ENABLE_BMFF ON
 (cmake/LibummExiv2.cmake). Naked JPEG XL codestreams do not contain
-Exif/IPTC/XMP. Exiv2 video is rudimentary read only.
+Exif/IPTC/XMP. Exiv2 video is rudimentary read only and disabled in the bundled
+build after the session 64 spike.
+
+ExifTool 13.59 `lib/Image/ExifTool/RIFF.pm` identifies `_PMX` XMP in AVI/WAV;
+`lib/Image/ExifTool/ASF.pm` identifies the ASF XMP object and cites Adobe's XMP
+Specification Part 3. ExifTool reads these but does not write these containers.
 
 document: ffmpeg lavfi AVIF still-picture seed (session 35)
 version: ffmpeg 6.1.1 (Ubuntu jammy); libaom-av1 -still-picture 1; 16x16 gray

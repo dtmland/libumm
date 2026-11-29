@@ -421,6 +421,20 @@ Each committed media file is generator-produced (decision **M6**); track files a
 - **Purpose:** XMP title differs from XPTitle so title stays needs_force while description fills
 - **Command:** `exiftool -overwrite_original -all= jpeg/windows-xp-kept.jpg && exiftool -overwrite_original -XMP-dc:Title=Kept title -IFD0:XPTitle=XP title -IFD0:XPComment=Filled description jpeg/windows-xp-kept.jpg`
 
+### `jpeg/mwg-people-regions.jpg`
+
+- **SHA-256:** `2e2d5e8b67a222b05ff857df7791f91d0cdb09effea6634a368ef730bde3f2ac`
+- **Size:** 3840 bytes
+- **Purpose:** MWG face and non-face regions with existing IPTC person names
+- **Command:** `exiftool -overwrite_original -all= jpeg/mwg-people-regions.jpg && exiftool -overwrite_original -XMP-iptcExt:PersonInImage=Alice -XMP-iptcExt:PersonInImage=Existing -XMP-mwg-rs:RegionInfo={RegionList=[{Name=Alice,Type=Face},{Name=Bob,Type=Face},{Name=Pet,Type=Pet},{Name=No type}]} jpeg/mwg-people-regions.jpg`
+
+### `jpeg/microsoft-people-regions.jpg`
+
+- **SHA-256:** `a1e5ca7ad0522c2f50567b52ceba3b83279922a5b08ca418ac738bf2c5c9ad1b`
+- **Size:** 3795 bytes
+- **Purpose:** Microsoft people regions with existing IPTC person names
+- **Command:** `exiftool -overwrite_original -all= jpeg/microsoft-people-regions.jpg && exiftool -overwrite_original -XMP-iptcExt:PersonInImage=Carol -XMP-iptcExt:PersonInImage=Existing -XMP-MP:RegionInfoMP={Regions=[{PersonDisplayName=Carol},{PersonDisplayName=Dave},{PersonDisplayName=Dave}]} jpeg/microsoft-people-regions.jpg`
+
 ### `jpeg/hierarchical-keywords.jpg`
 
 - **SHA-256:** `833152290b1ba2feb4099180f615f3872e7dcf93908776a8b53d6b68bf22d88c`
@@ -455,3 +469,72 @@ Each committed media file is generator-produced (decision **M6**); track files a
 - **Size:** 918 bytes
 - **Purpose:** QuickTime user-data text atoms for the quickTimeUserData upcast
 - **Command:** `ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=gray:s=16x16:r=10 -t 0.1 -an -c:v mpeg4 -q:v 12 -f mov video/user-data.mov && exiftool -overwrite_original -all= video/user-data.mov && exiftool -overwrite_original -UserData:Title=UD title -UserData:Artist=UD Artist -UserData:Description=UD description -UserData:ContentCreateDate=2020:01:02 03:04:05 video/user-data.mov`
+### `read-only/bmp/sample.bmp`
+
+- **SHA-256:** `6c127cbea26168f56ceb9fc1932eaf375f4aca13ab9ad7a14219ae2a1b6cc74c`
+- **Size:** 822 bytes
+- **Purpose:** Read-only container; AVI, WAV and ASF include embedded XMP
+- **Command:** `ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=gray:s=16x16:r=10 -t 0.1 -an -c:v bmp -frames:v 1 read-only/bmp/sample.bmp`
+
+### `read-only/bmp/sample.xmp`
+
+- **SHA-256:** `810fd05dc293e987866fc952ec542d7066805a86502b14ae178b84d57267be02`
+- **Size:** 306 bytes
+- **Purpose:** Paired XMP sidecar
+- **Command:** `write XMP using generate.py`
+
+### `read-only/mkv/sample.mkv`
+
+- **SHA-256:** `00388bca31bb4f432d9023bdddebf7f4f8dc7cbe32aef00d38bef2445e36477d`
+- **Size:** 645 bytes
+- **Purpose:** Read-only container; AVI, WAV and ASF include embedded XMP
+- **Command:** `ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=gray:s=16x16:r=10 -t 0.1 -an -c:v mpeg4 read-only/mkv/sample.mkv`
+
+### `read-only/mkv/sample.xmp`
+
+- **SHA-256:** `810fd05dc293e987866fc952ec542d7066805a86502b14ae178b84d57267be02`
+- **Size:** 306 bytes
+- **Purpose:** Paired XMP sidecar
+- **Command:** `write XMP using generate.py`
+
+### `read-only/avi/sample.avi`
+
+- **SHA-256:** `295b02e910e114b4bdee0a4eb1d4dc4d63be043c7228b3ef69ad0f23afe43da5`
+- **Size:** 6166 bytes
+- **Purpose:** Read-only container; AVI, WAV and ASF include embedded XMP
+- **Command:** `ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=gray:s=16x16:r=10 -t 0.1 -an -c:v mpeg4 read-only/avi/sample.avi && inject XMP using generate.py`
+
+### `read-only/avi/sample.xmp`
+
+- **SHA-256:** `810fd05dc293e987866fc952ec542d7066805a86502b14ae178b84d57267be02`
+- **Size:** 306 bytes
+- **Purpose:** Paired XMP sidecar
+- **Command:** `write XMP using generate.py`
+
+### `read-only/wav/sample.wav`
+
+- **SHA-256:** `a18e02665e50f15da228b2119543a29912b813b933b3552e92be26ec82d76e04`
+- **Size:** 1994 bytes
+- **Purpose:** Read-only container; AVI, WAV and ASF include embedded XMP
+- **Command:** `ffmpeg -y -hide_banner -loglevel error -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 -c:a pcm_s16le read-only/wav/sample.wav && inject XMP using generate.py`
+
+### `read-only/wav/sample.xmp`
+
+- **SHA-256:** `810fd05dc293e987866fc952ec542d7066805a86502b14ae178b84d57267be02`
+- **Size:** 306 bytes
+- **Purpose:** Paired XMP sidecar
+- **Command:** `write XMP using generate.py`
+
+### `read-only/asf/sample.asf`
+
+- **SHA-256:** `88ee3f2b118d7b37b6f1df4a3cb96234519bc9052cd253b1c1657bb12984c391`
+- **Size:** 4301 bytes
+- **Purpose:** Read-only container; AVI, WAV and ASF include embedded XMP
+- **Command:** `ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=gray:s=16x16:r=10 -t 0.1 -an -c:v mpeg4 read-only/asf/sample.asf && inject XMP using generate.py`
+
+### `read-only/asf/sample.xmp`
+
+- **SHA-256:** `810fd05dc293e987866fc952ec542d7066805a86502b14ae178b84d57267be02`
+- **Size:** 306 bytes
+- **Purpose:** Paired XMP sidecar
+- **Command:** `write XMP using generate.py`

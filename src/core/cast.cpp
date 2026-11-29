@@ -3,6 +3,7 @@
 #include "cast_rules.hpp"
 #include "core/media_domain.hpp"
 #include "core/xmp_codec.hpp"
+#include "exiftool/json.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -501,7 +502,7 @@ bool group_applies(std::string_view id, MediaDomain domain) {
   if (id == "locationShownLegacy" || id == "personShown" ||
       id == "creatorImageCreator" || id == "windowsXP" ||
       id == "exifUserComment" || id == "pngText" ||
-      id == "hierarchicalKeywords") {
+      id == "hierarchicalKeywords" || id == "regionsPeople") {
     return domain != MediaDomain::video;
   }
   return true;
@@ -1954,6 +1955,106 @@ CastCandidate hierarchical_keywords_up(const Metadata& metadata,
                         source_preview, target_preview, {});
 }
 
+struct RegionPeople {
+  std::vector<std::string> names;
+  std::vector<std::string> source_keys;
+};
+
+RegionPeople region_people(const Metadata& metadata) {
+  RegionPeople result;
+  const auto& entries = metadata.dumpAll();
+  auto add_key = [&](const std::string& key) {
+    if (std::find(result.source_keys.begin(), result.source_keys.end(), key) ==
+        result.source_keys.end()) {
+      result.source_keys.push_back(key);
+    }
+  };
+  auto add = [&](std::string_view name, const std::string& name_key,
+                 const std::string& type_key) {
+    if (trim(name).empty()) return;
+    if (!contains_name(result.names, name)) {
+      result.names.emplace_back(name);
+    }
+    add_key(name_key);
+    if (!type_key.empty()) add_key(type_key);
+  };
+  for (const bool mwg : {true, false}) {
+    const std::string root = mwg ? "Xmp.mwg-rs.Regions" : "Xmp.MP.RegionInfo";
+    const std::string list = root + (mwg ? "/mwg-rs:RegionList[" : "/MPRI:Regions[");
+    const std::string field = mwg ? "/mwg-rs:Name" : "/MPReg:PersonDisplayName";
+    for (std::size_t index = 0; index < entries.size(); ++index) {
+      const BaseEntry& entry = entries[index];
+      if (entry.key.key == root && entry.type_hint == "struct") {
+        const auto json = parse_json(entry.value, nullptr);
+        const auto* regions = json ? json->field(mwg ? "RegionList" : "Regions") : nullptr;
+        if (!regions || regions->kind != JsonValue::Kind::array) {
+          continue;
+        }
+        for (const auto& region : regions->array) {
+          const auto* name = region.field(mwg ? "Name" : "PersonDisplayName");
+          const auto* type = mwg ? region.field("Type") : nullptr;
+          if (name && name->kind == JsonValue::Kind::string &&
+              (!mwg || (type && type->kind == JsonValue::Kind::string &&
+                        type->text == "Face"))) {
+            add(name->text, entry.key.key, {});
+          }
+        }
+      } else if (entry.key.key.rfind(list, 0) == 0) {
+        const auto close = entry.key.key.find(']', list.size());
+        if (close == std::string::npos || close == list.size() ||
+            entry.key.key.substr(close + 1) != field ||
+            !std::all_of(entry.key.key.begin() + list.size(),
+                         entry.key.key.begin() + close,
+                         [](unsigned char ch) { return std::isdigit(ch); })) {
+          continue;
+        }
+        std::string type_key;
+        if (mwg) {
+          type_key = entry.key.key.substr(0, close + 1) + "/mwg-rs:Type";
+          const std::size_t split = metadata.baseEmbeddedCount();
+          const auto begin = entries.begin() + (index < split ? 0 : split);
+          const auto end = entries.begin() + (index < split ? split : entries.size());
+          const auto type = std::find_if(begin, end,
+                                         [&](const BaseEntry& item) {
+                                           return item.key.key == type_key;
+                                         });
+          if (type == end || type->value != "Face") {
+            continue;
+          }
+        }
+        add(entry.value, entry.key.key, type_key);
+      }
+    }
+  }
+  return result;
+}
+
+CastCandidate regions_people_up(const Metadata& metadata,
+                                const CastGroupDef& group) {
+  const auto names = region_people(metadata).names;
+  const auto property = metadata.get("iptc.photo.personShownInTheImage");
+  const auto existing = property ? as_name_list(property->value)
+                                 : std::vector<std::string>{};
+  auto preview = [](const std::vector<std::string>& values) {
+    std::string result;
+    for (const auto& value : values) {
+      if (!result.empty()) result += "; ";
+      result += value;
+    }
+    return result;
+  };
+  CastStatus status = names.empty() ? CastStatus::source_empty : CastStatus::equal;
+  for (const auto& name : names) {
+    if (!contains_name(existing, name)) {
+      status = CastStatus::can_cast;
+      break;
+    }
+  }
+  return make_candidate(group, status, "regionsPeople",
+                        "iptc.photo.personShownInTheImage", preview(names),
+                        preview(existing), {});
+}
+
 CastCandidate evaluate_group(const Metadata& metadata, const CastGroupDef& group,
                              const Capabilities* caps) {
   if (group.id == "capturePosition" && group.direction == "up") {
@@ -1986,6 +2087,9 @@ CastCandidate evaluate_group(const Metadata& metadata, const CastGroupDef& group
   }
   if (group.id == "hierarchicalKeywords") {
     return hierarchical_keywords_up(metadata, group);
+  }
+  if (group.id == "regionsPeople") {
+    return regions_people_up(metadata, group);
   }
   return make_candidate(group, CastStatus::source_empty, "", "", "", "", {});
 }
@@ -2227,7 +2331,9 @@ bool is_upcast_group(std::string_view id) {
 
 void record_upcast_provenance(Metadata& metadata, const CastCandidate& candidate,
                               std::string_view backend_id) {
-  if (candidate.status != CastStatus::can_cast || candidate.target_id.empty()) {
+  if ((candidate.status != CastStatus::can_cast &&
+       !(candidate.group == "regionsPeople" && candidate.status == CastStatus::equal)) ||
+      candidate.target_id.empty()) {
     return;
   }
   auto property = metadata.get(candidate.target_id);
@@ -2257,7 +2363,11 @@ void record_upcast_provenance(Metadata& metadata, const CastCandidate& candidate
     if (!candidate.target_id.empty() && rule.target_key != candidate.target_id) {
       continue;
     }
-    if (find_base(metadata, rule.source_key)) {
+    if (rule.group == "regionsPeople") {
+      for (const std::string& key : region_people(metadata).source_keys) {
+        add_key(key);
+      }
+    } else if (find_base(metadata, rule.source_key)) {
       add_key(std::string(rule.source_key));
     }
   }
@@ -2379,6 +2489,17 @@ void apply_cast_candidates(Metadata& metadata,
                       "iptc.photo.imageCreator", false, options.force);
     } else if (candidate.group == "hierarchicalKeywords") {
       apply_hierarchical_keywords_up(metadata, candidate, options.force);
+    } else if (candidate.group == "regionsPeople" &&
+               candidate.status == CastStatus::can_cast) {
+      auto property = metadata.get(candidate.target_id);
+      PropertyValue result = property.value_or(PropertyValue{});
+      auto names = property ? as_name_list(property->value)
+                            : std::vector<std::string>{};
+      for (const auto& name : region_people(metadata).names) {
+        if (!contains_name(names, name)) names.push_back(name);
+      }
+      result.value = make_value(std::move(names));
+      (void)metadata.set(candidate.target_id, std::move(result));
     }
   };
   // Non-approximate text fills first so UserComment cannot overwrite XPComment.
@@ -2394,13 +2515,15 @@ void flag_cast_sources(Metadata& metadata) {
   for (BaseEntry& entry : all) {
     for (const CastRuleDef& rule : kCastRules) {
       if (rule.source_kind == "base_key" &&
-          base_key_matches(entry.key.key, rule.source_key)) {
+          (base_key_matches(entry.key.key, rule.source_key) ||
+           (rule.group == "regionsPeople" &&
+            entry.key.key.rfind(std::string(rule.source_key) + "/", 0) == 0))) {
         entry.cast_source = true;
         break;
       }
     }
   }
-  metadata.assignBase(std::move(all));
+  metadata.assignBase(std::move(all), metadata.baseEmbeddedCount());
   metadata.recomputeUnmapped();
 }
 

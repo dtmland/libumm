@@ -151,7 +151,7 @@ void apply_requested_upcasts(Metadata& value, const ReadOptions& options,
       entries.insert(entries.end(), asset.sidecar_document.entries.begin(),
                      asset.sidecar_document.entries.end());
     }
-    value.assignBase(std::move(entries));
+    value.assignBase(std::move(entries), asset.embedded.entries.size());
   }
   CastOptions cast_options;
   cast_options.groups = *options.upcast;
@@ -161,7 +161,9 @@ void apply_requested_upcasts(Metadata& value, const ReadOptions& options,
                                             asset.file_type, nullptr);
   std::vector<CastCandidate> applicable;
   for (CastCandidate& candidate : evaluated) {
-    if (candidate.status != CastStatus::can_cast) {
+    if (candidate.status != CastStatus::can_cast &&
+        !(candidate.group == "regionsPeople" &&
+          candidate.status == CastStatus::equal)) {
       continue;
     }
     if (options.properties && !id_listed(*options.properties, candidate.target_id)) {
@@ -216,7 +218,7 @@ Result<Metadata> finish_loaded(const std::filesystem::path& media,
         entries.insert(entries.end(), asset.sidecar_document.entries.begin(),
                        asset.sidecar_document.entries.end());
       }
-      value.assignBase(std::move(entries));
+      value.assignBase(std::move(entries), asset.embedded.entries.size());
     }
     CastOptions preview;
     std::vector<CastCandidate> candidates;

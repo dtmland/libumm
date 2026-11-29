@@ -551,6 +551,14 @@ class TestFixtureCorpus(unittest.TestCase):
             else:
                 self.assertNotEqual(brand, b"qt  ", f"{relpath} should not be MOV brand")
 
+    def test_read_only_types_and_sidecars_present(self) -> None:
+        entries = parse_manifest(MANIFEST.read_text(encoding="utf-8"))
+        for kind in ("bmp", "mkv", "avi", "wav", "asf"):
+            for name in (f"sample.{kind}", "sample.xmp"):
+                relpath = f"read-only/{kind}/{name}"
+                self.assertIn(relpath, entries)
+                self.assertTrue((FIXTURES / relpath).is_file())
+
     def test_avif_matrix_is_present(self) -> None:
         text = MANIFEST.read_text(encoding="utf-8")
         entries = parse_manifest(text)

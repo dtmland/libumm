@@ -566,6 +566,82 @@ int check_hierarchical_keywords(const char* backend) {
   return 0;
 }
 
+int check_people_regions(const char* backend, const char* fixture,
+                         const std::vector<std::string>& expected) {
+  const auto path = raw_stem("jpeg", fixture, ".jpg");
+  const auto before = file_bytes(path);
+  umm::ReadOptions options;
+  options.backend = backend;
+  const auto plain = umm::read(path, options);
+  if (!plain.ok() || plain.value().personShown()) {
+    return fail("region names must not be cast without opt-in");
+  }
+  options.upcast = std::vector<std::string>{"regionsPeople"};
+  options.report_casts = true;
+  for (const bool selective : {false, true}) {
+    if (selective) {
+      options.properties = std::vector<std::string>{"iptc.photo.personShownInTheImage"};
+    }
+    const auto read = umm::read(path, options);
+    if (!read.ok()) {
+      std::fprintf(stderr, "regionsPeople %s %s: %s\n", backend, fixture,
+                   read.error().message.c_str());
+      return 1;
+    }
+    const auto property = read.value().get("iptc.photo.personShownInTheImage");
+    const auto* names =
+        property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+    if (!names || *names != expected || !has_cast_source(*property, "regionsPeople")) {
+      return fail("regionsPeople name union or provenance");
+    }
+    const auto people_value = read.value().personShown();
+    const auto* people = as_structs(people_value);
+    if (!people || people->size() != expected.size()) {
+      return fail("personShown must expose region names");
+    }
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+      const auto name = (*people)[i].find("name");
+      const auto* alt = name == (*people)[i].end()
+                            ? nullptr
+                            : std::get_if<umm::LangAlt>(&name->second.data);
+      if (!alt || alt->find("x-default") == alt->end() ||
+          alt->at("x-default") != expected[i]) {
+        return fail("personShown name differs from canonical name");
+      }
+    }
+    if (selective && !read.value().dumpAll().empty()) {
+      return fail("selective region upcast must not retain base entries");
+    }
+  }
+  const auto copy = work_dir() / (std::string(fixture) + "-" + backend + ".jpg");
+  std::filesystem::copy_file(path, copy, std::filesystem::copy_options::overwrite_existing);
+  umm::CastOptions cast_options;
+  cast_options.groups = {"regionsPeople"};
+  cast_options.dry_run = false;
+  const auto casted = umm::cast(copy, umm::CastDirection::up, cast_options);
+  if (!casted.ok() || !casted.value().metadata.personShown()) {
+    return fail("explicit regionsPeople cast must expose names through personShown");
+  }
+  const auto after = umm::read(copy, umm::ReadOptions{.backend = backend});
+  if (!after.ok()) return fail("read explicit region cast output");
+  auto region_entries = [](const umm::Metadata& metadata) {
+    std::vector<std::pair<std::string, std::string>> entries;
+    for (const auto& entry : metadata.dumpAll()) {
+      if (entry.key.key.rfind("Xmp.mwg-rs.Regions", 0) == 0 ||
+          entry.key.key.rfind("Xmp.MP.RegionInfo", 0) == 0) {
+        entries.emplace_back(entry.key.key, entry.value);
+      }
+    }
+    return entries;
+  };
+  if (region_entries(plain.value()).empty() ||
+      region_entries(plain.value()) != region_entries(after.value())) {
+    return fail("explicit cast must preserve the region source");
+  }
+  if (file_bytes(path) != before) return fail("region upcast modified the file");
+  return 0;
+}
+
 int check_user_data(const char* backend) {
   if (std::string(backend) != "exiftool") {
     return 0;
@@ -730,6 +806,8 @@ int main() {
       check_windows_xp_selective("exiftool") != 0 ||
       check_png_text("exiftool") != 0 || check_user_data("exiftool") != 0 ||
       check_hierarchical_keywords("exiftool") != 0 ||
+      check_people_regions("exiftool", "mwg-people-regions", {"Alice", "Existing", "Bob"}) != 0 ||
+      check_people_regions("exiftool", "microsoft-people-regions", {"Carol", "Existing", "Dave"}) != 0 ||
       check_write_sync_policy("exiftool") != 0) {
     return 1;
   }
@@ -738,6 +816,8 @@ int main() {
     if (check_windows_xp("exiv2") != 0 || check_windows_xp_kept("exiv2") != 0 ||
         check_windows_xp_selective("exiv2") != 0 || check_png_text("exiv2") != 0 ||
         check_hierarchical_keywords("exiv2") != 0 ||
+        check_people_regions("exiv2", "mwg-people-regions", {"Alice", "Existing", "Bob"}) != 0 ||
+        check_people_regions("exiv2", "microsoft-people-regions", {"Carol", "Existing", "Dave"}) != 0 ||
         check_write_sync_policy("exiv2") != 0 ||
         check_exiv2_text_gaps() != 0) {
       return 1;

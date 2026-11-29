@@ -56,6 +56,11 @@ Result<CastReport> cast(const std::filesystem::path& media, CastDirection direct
 
   BaseChanges extra;
   internal::apply_cast_candidates(value, candidates, options, &extra);
+  for (const CastCandidate& candidate : candidates) {
+    if (candidate.group == "regionsPeople" && direction == CastDirection::up) {
+      internal::record_upcast_provenance(value, candidate, asset.backend_id);
+    }
+  }
   (void)extra;
   candidates = internal::evaluate_casts(value, direction, options, asset.file_type,
                                         caps_ptr);

@@ -1,5 +1,6 @@
 #include "umm/metadata.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -426,7 +427,46 @@ std::optional<PropertyValue> Metadata::locationShown() const {
 }
 
 std::optional<PropertyValue> Metadata::personShown() const {
-  return getConcept("personShown");
+  auto details = getConcept("personShown");
+  if (media_domain_ == MediaDomain::video) {
+    return details;
+  }
+  const auto names_property = get("iptc.photo.personShownInTheImage");
+  if (!names_property ||
+      std::none_of(names_property->sources.begin(), names_property->sources.end(),
+                   [](const SourceRef& source) {
+                     return source.container.rfind("cast:", 0) == 0 &&
+                            source.container.substr(5) == "regionsPeople";
+                   })) {
+    return details;
+  }
+  const auto* names =
+      std::get_if<std::vector<std::string>>(&names_property->value.data);
+  if (!names) return details;
+  PropertyValue result = details.value_or(*names_property);
+  std::vector<Structure> people;
+  if (details) {
+    const auto* existing = std::get_if<std::vector<Structure>>(&details->value.data);
+    if (!existing) return details;
+    people = *existing;
+  }
+  auto present = internal::entity_list_to_names(people);
+  for (const auto& name : *names) {
+    if (std::find(present.begin(), present.end(), name) == present.end()) {
+      auto added = internal::names_to_entity_list({name});
+      people.push_back(std::move(added.front()));
+      present.push_back(name);
+    }
+  }
+  if (details) {
+    result.sources.insert(result.sources.end(), names_property->sources.begin(),
+                          names_property->sources.end());
+    if (names_property->resolution == Resolution::conflict) {
+      result.resolution = Resolution::conflict;
+    }
+  }
+  result.value = makeValue(std::move(people));
+  return result;
 }
 
 std::optional<PropertyValue> Metadata::productShown() const {
@@ -681,9 +721,18 @@ std::optional<std::string> Metadata::dumpValue(const BaseKey& key) const {
 }
 
 void Metadata::assignBase(std::vector<BaseEntry> entries) {
+  const std::size_t count = entries.size();
+  assignBase(std::move(entries), count);
+}
+
+void Metadata::assignBase(std::vector<BaseEntry> entries,
+                          std::size_t embedded_count) {
   base_ = std::move(entries);
+  base_embedded_count_ = std::min(embedded_count, base_.size());
   unmapped_ = base_;
 }
+
+std::size_t Metadata::baseEmbeddedCount() const { return base_embedded_count_; }
 
 void Metadata::recomputeUnmapped() {
   unmapped_.clear();

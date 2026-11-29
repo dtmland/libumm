@@ -247,6 +247,31 @@ std::string sniff_type_bytes(const std::vector<unsigned char>& bytes,
   if (looks_like_webp(bytes)) {
     return "WEBP";
   }
+  if (bytes.size() >= 2 && bytes[0] == 'B' && bytes[1] == 'M') {
+    return "BMP";
+  }
+  if (bytes.size() >= 12 && bytes[0] == 'R' && bytes[1] == 'I' &&
+      bytes[2] == 'F' && bytes[3] == 'F') {
+    if (brand_eq(bytes, 8, "AVI ")) {
+      return "AVI";
+    }
+    if (brand_eq(bytes, 8, "WAVE")) {
+      return "WAV";
+    }
+  }
+  if (bytes.size() >= 4 && bytes[0] == 0x1a && bytes[1] == 0x45 &&
+      bytes[2] == 0xdf && bytes[3] == 0xa3 &&
+      std::search(bytes.begin() + 4, bytes.end(), "matroska",
+                  "matroska" + 8) != bytes.end()) {
+    return "MKV";
+  }
+  static constexpr unsigned char kAsf[] = {
+      0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11,
+      0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c};
+  if (bytes.size() >= sizeof(kAsf) &&
+      std::equal(std::begin(kAsf), std::end(kAsf), bytes.begin())) {
+    return "ASF";
+  }
   // Naked JPEG XL (FF 0A) and the 12-byte ISOBMFF JXL signature box come
   // before ftyp classification (session 35).
   if (looks_like_jxl(bytes)) {

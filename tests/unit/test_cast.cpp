@@ -47,6 +47,103 @@ bool has_note(const umm::CastCandidate& candidate, std::string_view needle) {
 int main() {
   {
     umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::photo);
+    metadata.assignBase({
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Name", "Alice"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Type", "Face"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Name", "Pet"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Type", "Pet"),
+        entry("Xmp", "Xmp.MP.RegionInfo/MPRI:Regions[1]/MPReg:PersonDisplayName", "Bob"),
+    });
+    umm::Structure existing;
+    existing.emplace("name", umm::Value{umm::LangAlt{{"x-default", "Alice"}}});
+    existing.emplace("identifier", umm::Value{std::string{"urn:person:alice"}});
+    if (!metadata.set("iptc.photo.personShownInTheImageWithDetails",
+                      umm::Value{std::vector<umm::Structure>{existing}}).ok()) {
+      return fail("set detailed person");
+    }
+    umm::CastOptions options;
+    options.groups = {"regionsPeople"};
+    auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "JPEG", nullptr);
+    const auto* candidate = find_group(preview, "regionsPeople");
+    if (!candidate || candidate->status != umm::CastStatus::can_cast) {
+      return fail("flattened regions preview without root");
+    }
+    umm::internal::apply_cast_candidates(metadata, preview, options, nullptr);
+    umm::internal::record_upcast_provenance(metadata, *candidate, "exiv2");
+    const auto property = metadata.get("iptc.photo.personShownInTheImage");
+    const auto* names =
+        property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+    const auto people_value = metadata.personShown();
+    const auto* people = people_value
+        ? std::get_if<std::vector<umm::Structure>>(&people_value->value.data) : nullptr;
+    if (!names || *names != std::vector<std::string>{"Alice", "Bob"} ||
+        property->sources.empty() || !people || people->size() != 2 ||
+        (*people)[0] != existing) {
+      return fail("flattened region names, provenance, or detailed person preservation");
+    }
+    for (const auto& source : property->sources) {
+      if (source.base_key.find("RegionList[2]") != std::string::npos) {
+        return fail("non-face regions must not contribute provenance");
+      }
+    }
+    auto conflicted = *property;
+    conflicted.resolution = umm::Resolution::conflict;
+    if (!metadata.set("iptc.photo.personShownInTheImage", conflicted).ok() ||
+        !metadata.personShown() ||
+        metadata.personShown()->resolution != umm::Resolution::conflict) {
+      return fail("personShown must retain flat-name conflicts alongside details");
+    }
+    const auto equal = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "JPEG", nullptr);
+    const auto* equal_candidate = find_group(equal, "regionsPeople");
+    if (!equal_candidate || equal_candidate->status != umm::CastStatus::equal) {
+      return fail("existing region names must be equal, not require force");
+    }
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    if (find_group(umm::internal::evaluate_casts(
+                       metadata, umm::CastDirection::up, options, "MP4", nullptr),
+                   "regionsPeople")) {
+      return fail("regionsPeople must not apply to video");
+    }
+  }
+  {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::photo);
+    metadata.assignBase({
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Type", "Face"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Name", "Embedded"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Name", "Accepted"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Type", "Face"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Name", "Sidecar"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Type", "Face"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Name", "Pet"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Type", "Pet"),
+    }, 4);
+    umm::internal::flag_cast_sources(metadata);
+    umm::CastOptions options;
+    options.groups = {"regionsPeople"};
+    auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "JPEG", nullptr);
+    const auto* candidate = find_group(preview, "regionsPeople");
+    if (!candidate || candidate->source_preview != "Accepted") {
+      return fail("flattened region fields must match within their own carrier");
+    }
+    umm::internal::apply_cast_candidates(metadata, preview, options, nullptr);
+    umm::internal::record_upcast_provenance(metadata, *candidate, "exiv2");
+    const auto property = metadata.get("iptc.photo.personShownInTheImage");
+    if (!property || property->sources.size() != 2) {
+      return fail("only accepted flattened name and type should supply provenance");
+    }
+    for (const auto& source : property->sources) {
+      if (source.base_key.find("RegionList[3]") == std::string::npos) {
+        return fail("rejected carrier entries must not supply provenance");
+      }
+    }
+  }
+  {
+    umm::Metadata metadata;
     metadata.setMediaDomain(umm::MediaDomain::video);
     metadata.assignBase({entry("QuickTime", "QuickTime.CreateDate",
                                "2020:01:02 03:04:05")});

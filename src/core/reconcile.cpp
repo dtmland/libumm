@@ -2107,7 +2107,7 @@ Result<Metadata> reconcile(const BaseDocument& document,
       entries.insert(entries.end(), sidecar->entries.begin(),
                      sidecar->entries.end());
     }
-    metadata.assignBase(std::move(entries));
+    metadata.assignBase(std::move(entries), document.entries.size());
   }
   const MediaDomain domain = media_domain_from_file_type(file_type);
   metadata.setMediaDomain(domain);

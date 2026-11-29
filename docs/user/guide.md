@@ -33,6 +33,8 @@ auto report = umm::write("photo.jpg", m);      // atomic, write-synchronized
 - `umm::write` keeps every synchronized representation up to date and replaces files
   atomically (temp file + rename). `WriteOptions::policy` selects embedded vs sidecar
   storage; `dry_run` previews the decision.
+  BMP, MKV, AVI, WAV, and ASF preferred writes use paired XMP sidecars;
+  embedded-only writes are unsupported.
 - `umm::detectConflict` / `umm::merge` / `umm::synchronize` handle disagreeing sources and
   keep embedded and sidecar carriers in agreement.
 - `umm::capabilities` reports, per backend / file type / metadata category, what can be read
@@ -150,6 +152,17 @@ write `locationCreated`. Use `umm::cast(..., CastDirection::side)` group
 `locationShownLegacy` to copy them to or from `locationShownInTheImage[0]`
 (MWG maps those IIM/photoshop fields to Location Shown; both are typically
 filled afterwards, unlike capture GPS).
+
+## Face tagging
+
+Write photo regions through `iptc.photo.imageRegion`, using role `Face` and
+person identifiers where appropriate. To read person names from existing MWG
+face regions or Microsoft people regions, opt in with
+`ReadOptions::upcast = {"regionsPeople"}`. This unions names into
+`iptc.photo.personShownInTheImage`, retaining existing names. `personShown()`
+also exposes the cast names as name-only people alongside existing details.
+The source regions are not rewritten or synchronized with IPTC regions; there
+is no standard representation link. Video regions are not planned.
 
 ## Shifting capture times
 

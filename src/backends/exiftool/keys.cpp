@@ -280,6 +280,11 @@ std::optional<BaseKey> map_exiftool_tag(std::string_view json_key) {
     if (ns == "dc") {
       name = ascii_lower(tag);
     }
+    if (ns == "mwg-rs" && name == "RegionInfo") {
+      name = "Regions";
+    } else if (ns == "MP" && name == "RegionInfoMP") {
+      name = "RegionInfo";
+    }
     if (ns == "iptcExt") {
       ns = "Iptc4xmpExt";
       // ShownEvent is ExifTool's iptcExt tag for XMP EventExt; it is not in
@@ -508,6 +513,11 @@ std::optional<std::string> exiftool_tag_for_base_key(std::string_view base_key) 
     std::string tag = rest.substr(dot + 1);
     if (ns == "dc") {
       tag = capitalize_dc(tag);
+    }
+    if (ns == "mwg-rs" && tag == "Regions") {
+      tag = "RegionInfo";
+    } else if (ns == "MP" && tag == "RegionInfo") {
+      tag = "RegionInfoMP";
     }
     if (ns == "iptcExt") {
       // ShownEvent is ExifTool's iptcExt tag for XMP EventExt; it is not in

@@ -1,0 +1,25 @@
+{
+  "id": "regionsPeople",
+  "direction": "up",
+  "partial": true,
+  "approximate": false,
+  "one_way": true,
+  "citation": "F13, C7: read names from face regions; no region representation link or write synchronization.",
+  "source_priority": ["mwg_faces", "microsoft_people"],
+  "rules": [
+    {
+      "id": "mwg_faces",
+      "source": {"kind": "base_key", "key": "Xmp.mwg-rs.Regions"},
+      "target": {"kind": "property", "key": "iptc.photo.personShownInTheImage"},
+      "heuristic": "H4",
+      "citation": "MWG RegionList entries with Type Face and a Name, unioned by display value."
+    },
+    {
+      "id": "microsoft_people",
+      "source": {"kind": "base_key", "key": "Xmp.MP.RegionInfo"},
+      "target": {"kind": "property", "key": "iptc.photo.personShownInTheImage"},
+      "heuristic": "H4",
+      "citation": "Microsoft MPRI Regions PersonDisplayName, unioned by display value."
+    }
+  ]
+}
