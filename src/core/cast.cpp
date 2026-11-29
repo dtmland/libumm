@@ -205,32 +205,6 @@ bool parse_comma_gps(std::string_view text, GpsCoordinate& gps) {
 
 bool parse_position(std::string_view text, GpsCoordinate& gps) {
   gps = {};
-  const std::string trimmed(trim(text));
-  if (trimmed.find(',') == std::string::npos &&
-      trimmed.find_first_of(" \t") != std::string::npos) {
-    std::istringstream input(trimmed);
-    double lat = 0;
-    double lon = 0;
-    if (input >> lat >> lon) {
-      input >> std::ws;
-      std::optional<double> alt;
-      if (!input.eof()) {
-        double value = 0;
-        if (!(input >> value)) {
-          return false;
-        }
-        alt = value;
-        input >> std::ws;
-      }
-      if (input.eof()) {
-        gps.latitude = lat;
-        gps.longitude = lon;
-        gps.altitude_meters = alt;
-        return true;
-      }
-    }
-    return false;
-  }
   if (parse_iso6709(text, gps)) {
     return true;
   }

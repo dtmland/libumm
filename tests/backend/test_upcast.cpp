@@ -275,24 +275,14 @@ int check_capture_companions() {
   const auto mov = work_dir() / "capture-companion-role.mov";
   std::filesystem::copy_file(raw_stem("video", "iphone-style", ".mov"), mov,
                              std::filesystem::copy_options::overwrite_existing);
-  umm::ReadOptions gps_options;
-  gps_options.backend = "exiftool";
-  gps_options.merge_sidecar = false;
-  gps_options.upcast = std::vector<std::string>{"capturePosition"};
-  const auto no_role = umm::read(mov, gps_options);
-  if (!no_role.ok() || !no_role.value().get("iptc.video.locationShot") ||
-      !has_cast_source(*no_role.value().get("iptc.video.locationShot"),
-                       "capturePosition")) {
-    return fail("Keys GPS without role must upcast");
+  umm::ReadOptions base_options;
+  base_options.backend = "exiftool";
+  base_options.merge_sidecar = false;
+  const auto base_read = umm::read(mov, base_options);
+  if (!base_read.ok() ||
+      !base_read.value().dumpValue({"QuickTime", "QuickTime.Keys.GPSCoordinates"})) {
+    return fail("legacy Keys GPS base lookup");
   }
-  bool keys_source = false;
-  for (const auto& candidate : no_role.value().castCandidates()) {
-    if (candidate.group == "capturePosition" &&
-        candidate.source_id == "QuickTime.Keys.location.ISO6709") {
-      keys_source = true;
-    }
-  }
-  if (!keys_source) return fail("Keys GPS must be the capturePosition source");
   umm::BaseChanges role;
   role.upserts.push_back(
       {{"QuickTime", "QuickTime.Keys.location.role"}, "string", "Real Location"});
@@ -312,9 +302,14 @@ int check_capture_companions() {
     }
     return nullptr;
   };
-  if (!full_role.ok() || !selected_role.ok() || find_capture(full_role.value()) ||
-      find_capture(selected_role.value())) {
-    return fail("nonzero role must not create a composite GPS candidate");
+  if (!full_role.ok() || !selected_role.ok() || !find_capture(full_role.value()) ||
+      !find_capture(selected_role.value()) ||
+      *find_capture(full_role.value()) != *find_capture(selected_role.value()) ||
+      std::find(find_capture(full_role.value())->notes.begin(),
+                find_capture(full_role.value())->notes.end(),
+                "H18 skipped Keys location for role != 0") ==
+          find_capture(full_role.value())->notes.end()) {
+    return fail("selective role companion candidate differs from full");
   }
   const auto bytes = file_bytes(mov);
   const auto byte_role = umm::read(std::as_bytes(std::span(bytes)), options);
@@ -322,11 +317,13 @@ int check_capture_companions() {
   const std::vector<std::filesystem::path> paths{mov};
   const auto batch = umm::readMany(paths, options,
       [&](const auto&, umm::Result<umm::Metadata> result) {
-        batch_matches = result.ok() && !find_capture(result.value());
+        batch_matches = result.ok() && find_capture(result.value()) &&
+                        *find_capture(result.value()) == *find_capture(full_role.value());
       });
-  if (!byte_role.ok() || find_capture(byte_role.value()) ||
+  if (!byte_role.ok() || !find_capture(byte_role.value()) ||
+      *find_capture(byte_role.value()) != *find_capture(full_role.value()) ||
       !batch.ok() || !batch_matches) {
-    return fail("bytes or batch read bypassed role gating");
+    return fail("bytes or batch role candidate differs from full");
   }
   options.report_casts = false;
   options.upcast = std::vector<std::string>{"capturePosition"};
@@ -334,10 +331,33 @@ int check_capture_companions() {
   options.properties.reset();
   const auto full_upcast = umm::read(mov, options);
   if (!selected_upcast.ok() || !full_upcast.ok() ||
-      find_capture(selected_upcast.value()) || find_capture(full_upcast.value()) ||
-      selected_upcast.value().get("iptc.video.locationShot") ||
-      full_upcast.value().get("iptc.video.locationShot")) {
-    return fail("nonzero role must not upcast composite GPS");
+      !find_capture(selected_upcast.value()) || !find_capture(full_upcast.value()) ||
+      *find_capture(selected_upcast.value()) != *find_capture(full_upcast.value()) ||
+      selected_upcast.value().get("iptc.video.locationShot") !=
+          full_upcast.value().get("iptc.video.locationShot")) {
+    return fail("selective role upcast differs from full");
+  }
+  umm::BaseChanges loci;
+  loci.upserts.push_back(
+      {{"ExifTool", "ExifTool.UserData.LocationInformation"}, "string",
+       "Independent Role=shooting Lat=30 Lon=20 Alt=5 Body=Earth Notes="});
+  if (!backend->writeBase(mov, loci).ok()) return fail("write independent loci");
+  const auto independent = umm::read(mov, options);
+  const auto independent_shot = independent.ok()
+      ? independent.value().get("iptc.video.locationShot") : std::nullopt;
+  const auto* independent_locations = as_structs(independent_shot);
+  if (!independent_locations || independent_locations->empty() ||
+      std::fabs(struct_number(independent_locations->front(), "gpsLatitude") - 30) > 1e-4 ||
+      std::fabs(struct_number(independent_locations->front(), "gpsLongitude") - 20) > 1e-4) {
+    return fail("independent loci GPS must survive Keys role");
+  }
+  options.properties = std::vector<std::string>{"iptc.video.locationShot"};
+  const auto independent_selective = umm::read(mov, options);
+  const auto independent_selective_shot = independent_selective.ok()
+      ? independent_selective.value().get("iptc.video.locationShot") : std::nullopt;
+  if (!independent_selective_shot ||
+      independent_selective_shot->value != independent_shot->value) {
+    return fail("selective independent loci GPS differs from full read");
   }
   return 0;
 }

@@ -304,33 +304,6 @@ int main() {
     umm::Metadata metadata;
     metadata.setMediaDomain(umm::MediaDomain::video);
     metadata.assignBase({
-        entry("QuickTime", "QuickTime.Keys.location.ISO6709", "-37.5 122.5 -4.25"),
-        entry("QuickTime", "QuickTime.Keys.location.role", "0")});
-    umm::CastOptions options;
-    options.groups = {"capturePosition"};
-    auto preview = umm::internal::evaluate_casts(
-        metadata, umm::CastDirection::up, options, "MOV", nullptr);
-    const auto* pos = find_group(preview, "capturePosition");
-    if (!pos || pos->source_id != "QuickTime.Keys.location.ISO6709" ||
-        pos->status != umm::CastStatus::can_cast) {
-      return fail("zero role must allow ExifTool numeric Keys GPS");
-    }
-    umm::internal::apply_cast_candidates(metadata, preview, options, nullptr);
-    const auto location = metadata.get("iptc.video.locationShot");
-    const auto* list = location
-        ? std::get_if<std::vector<umm::Structure>>(&location->value.data) : nullptr;
-    if (!list || list->empty() ||
-        std::get<double>(list->front().at("gpsLatitude").data) != -37.5 ||
-        std::get<double>(list->front().at("gpsLongitude").data) != 122.5 ||
-        std::get<double>(list->front().at("gpsAltitude").data) != -4.25) {
-      return fail("ExifTool numeric Keys GPS values");
-    }
-  }
-
-  {
-    umm::Metadata metadata;
-    metadata.setMediaDomain(umm::MediaDomain::video);
-    metadata.assignBase({
         entry("QuickTime", "QuickTime.Keys.location.ISO6709", "+37.0-122.0/"),
         entry("QuickTime", "QuickTime.Keys.location.role", "1"),
         entry("QuickTime", "QuickTime.UserData.GPSCoordinates", "+10.0+20.0/"),

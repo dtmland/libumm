@@ -365,10 +365,8 @@ GPS (C7); they are the `capturePosition` cast group. Upcast to fill
 `locationShot[0]` GPS; default `umm::write` on video downcasts
 `capturePosition` when `[0]` has GPS.
 Keys location is eligible only when `location.role` is zero or absent (H18).
-ExifTool's Keys `GPSCoordinates` is the Keys `location.ISO6709` base key;
-derived Composite GPS is not treated as an independent EXIF GPS source when
-QuickTime location or its role is present. Independently stored UserData and
-EXIF GPS remain eligible.
+Current ExifTool reads can also expose derived Composite GPS as EXIF GPS; this
+may bypass the Keys role filter when the Composite is derived from Keys.
 
 **Write-sync:** XMP LocationCreated struct only. QuickTime GPS is written only
 by the `capturePosition` downcast.

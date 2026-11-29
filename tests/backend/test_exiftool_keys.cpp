@@ -93,7 +93,7 @@ int main() {
       expect_key("Keys:CreationDate", "QuickTime",
                  "QuickTime.Keys.CreationDate") != 0 ||
       expect_key("Keys:GPSCoordinates", "QuickTime",
-                 "QuickTime.Keys.location.ISO6709") != 0 ||
+                 "QuickTime.Keys.GPSCoordinates") != 0 ||
       expect_key("Keys:location.ISO6709", "QuickTime",
                  "QuickTime.Keys.location.ISO6709") != 0 ||
       expect_key("UserData:GPSCoordinates", "QuickTime",

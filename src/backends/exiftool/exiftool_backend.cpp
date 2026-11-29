@@ -235,19 +235,6 @@ Result<BaseDocument> document_from_object(const JsonValue& object) {
     }
   }
   BaseDocument document;
-  // Composite GPS can be derived from QuickTime GPS rather than an EXIF IFD.
-  // Do not mistake it for an independent EXIF source when QuickTime location
-  // or its role is present. Genuine GPS-group entries remain available.
-  bool has_quicktime_location = false;
-  for (const auto& field : object.object) {
-    const auto key = map_exiftool_tag(field.first);
-    if (key && (key->key == "QuickTime.Keys.location.ISO6709" ||
-                key->key == "QuickTime.Keys.location.role" ||
-                key->key == "QuickTime.UserData.GPSCoordinates")) {
-      has_quicktime_location = true;
-      break;
-    }
-  }
   bool saw_userdata_artist = false;
   bool saw_itemlist_artist = false;
   for (const auto& field : object.object) {
@@ -270,11 +257,6 @@ Result<BaseDocument> document_from_object(const JsonValue& object) {
     }
     const auto mapped = map_exiftool_tag(field.first);
     if (!mapped) {
-      continue;
-    }
-    if (has_quicktime_location &&
-        field.first.rfind("Composite:GPS", 0) == 0 &&
-        mapped->key.rfind("Exif.GPSInfo.", 0) == 0) {
       continue;
     }
     append_entry(document, *mapped, field.second);

@@ -52,7 +52,9 @@ Location: `tests/fixtures/` with a generator under `tests/fixtures/generator/`.
 
 The generator script is committed; the generated fixtures are **also committed** (so tests do not
 require ImageMagick at test time), with a CI contract test that regenerating produces
-metadata-equivalent output.
+metadata-equivalent output. For the generated read-only MKV, AVI, WAV and ASF samples,
+the comparison normalizes only ffmpeg's `Lavf` muxer version in the specific encoder
+fields; it still checks that those fields exist and compares other metadata.
 
 ### 2.2 Fixture matrix (Phase 1: JPEG + XMP sidecar)
 
