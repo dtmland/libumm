@@ -579,7 +579,7 @@ least one base key. `propertyAccessAll` returns one row per registry id. Reason 
 | `ok` | The dry-run would write the property. |
 | `unknown_property` | The id is not in the registry. |
 | `backend_unavailable` | The preferred backend that could write this type is not available. `backend` names it. |
-| `container_read_only` | This container has no writable metadata for the property, including via a sidecar. |
+| `container_read_only` | This container has no writable embedded metadata under `embedded_only`, or cannot write the property even via a sidecar. |
 | `policy_forbids_sidecar` | The path is an XMP sidecar and the policy is `embedded_only`. |
 | `policy_requires_sidecar` | Embedded storage cannot hold the property, but a sidecar write would. |
 | `property_read_only` | The property is a one-way cast target (or, later, a technical field). |

@@ -67,6 +67,10 @@ video); empty vector = none.
 
 Cast-rule sources are flagged on `dumpAll()` / `dumpUnmapped()`
 (`BaseEntry::cast_source`).
+For `regionsPeople`, embedded and sidecar regions are matched separately.
+Provenance records the accepted name keys (and MWG type keys); structured
+backend values use their containing key. When the same key occurs in both
+carriers, cast provenance does not identify which carrier supplied it.
 
 `videoTechnical` is one-way and multi-target. Evaluation follows
 `source_priority`, not file order. Frame size is emitted only when both

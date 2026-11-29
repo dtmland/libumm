@@ -642,6 +642,80 @@ int check_people_regions(const char* backend, const char* fixture,
   return 0;
 }
 
+int check_region_carriers(const char* backend) {
+  const auto jpeg = work_dir() / (std::string("regions-carriers-") + backend + ".jpg");
+  std::filesystem::copy_file(raw_jpeg("mwg-people-regions.jpg"), jpeg,
+                             std::filesystem::copy_options::overwrite_existing);
+  const auto sidecar = umm::sidecarPath(jpeg);
+  {
+    std::ofstream out(sidecar, std::ios::binary | std::ios::trunc);
+    out << R"XML(<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/">
+<mwg-rs:Regions rdf:parseType="Resource"><mwg-rs:RegionList><rdf:Bag>
+<rdf:li rdf:parseType="Resource"><mwg-rs:Name>Leaked name</mwg-rs:Name></rdf:li>
+<rdf:li rdf:parseType="Resource"><mwg-rs:Name>Sidecar face</mwg-rs:Name><mwg-rs:Type>Face</mwg-rs:Type></rdf:li>
+<rdf:li rdf:parseType="Resource"><mwg-rs:Name>Sidecar pet</mwg-rs:Name><mwg-rs:Type>Pet</mwg-rs:Type></rdf:li>
+</rdf:Bag></mwg-rs:RegionList></mwg-rs:Regions>
+</rdf:Description></rdf:RDF></x:xmpmeta>)XML";
+    if (!out) return fail("write region sidecar");
+  }
+  const std::vector<std::string> expected = {"Alice", "Existing", "Bob", "Sidecar face"};
+  umm::ReadOptions options;
+  options.backend = backend;
+  options.report_casts = true;
+  options.upcast = std::vector<std::string>{"regionsPeople"};
+  for (const bool selective : {false, true}) {
+    if (selective) options.properties = std::vector<std::string>{"iptc.photo.personShownInTheImage"};
+    const auto read = umm::read(jpeg, options);
+    if (!read.ok()) {
+      std::fprintf(stderr, "region carrier read %s: %s\n", backend,
+                   read.error().message.c_str());
+      return 1;
+    }
+    const auto property = read.value().get("iptc.photo.personShownInTheImage");
+    const auto* names =
+        property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+    if (!names || *names != expected) return fail("region carrier mixing on read");
+    for (const auto& source : property->sources) {
+      if (source.container == "cast:regionsPeople" &&
+          source.base_key.find("RegionList[3]") != std::string::npos) {
+        return fail("non-face provenance on read");
+      }
+    }
+  }
+  umm::CastOptions cast_options;
+  cast_options.groups = {"regionsPeople"};
+  const auto preview = umm::cast(jpeg, umm::CastDirection::up, cast_options);
+  if (!preview.ok() || preview.value().candidates.size() != 1 ||
+      preview.value().candidates[0].source_preview != "Alice; Bob; Sidecar face") {
+    return fail("region carrier mixing in cast preview");
+  }
+  const auto description = umm::describe("iptc.photo.personShownInTheImage", jpeg);
+  if (!description.ok()) return fail("describe region carrier fixture");
+  bool found = false;
+  for (const auto& property : description.value().properties) {
+    for (const auto& candidate : property.layers.cast_groups) {
+      if (candidate.group == "regionsPeople") {
+        found = true;
+        if (candidate.source_preview != "Alice; Bob; Sidecar face") {
+          return fail("region carrier mixing in describe");
+        }
+      }
+    }
+  }
+  if (!found) return fail("describe missing regionsPeople candidate");
+  cast_options.dry_run = false;
+  const auto applied = umm::cast(jpeg, umm::CastDirection::up, cast_options);
+  if (!applied.ok()) return fail("apply region carrier cast");
+  const auto property = applied.value().metadata.get("iptc.photo.personShownInTheImage");
+  const auto* names =
+      property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+  if (!names || *names != expected) return fail("region carrier mixing in applied cast");
+  std::filesystem::remove(sidecar);
+  return 0;
+}
+
 int check_user_data(const char* backend) {
   if (std::string(backend) != "exiftool") {
     return 0;
@@ -808,6 +882,7 @@ int main() {
       check_hierarchical_keywords("exiftool") != 0 ||
       check_people_regions("exiftool", "mwg-people-regions", {"Alice", "Existing", "Bob"}) != 0 ||
       check_people_regions("exiftool", "microsoft-people-regions", {"Carol", "Existing", "Dave"}) != 0 ||
+      check_region_carriers("exiftool") != 0 ||
       check_write_sync_policy("exiftool") != 0) {
     return 1;
   }
@@ -818,6 +893,7 @@ int main() {
         check_hierarchical_keywords("exiv2") != 0 ||
         check_people_regions("exiv2", "mwg-people-regions", {"Alice", "Existing", "Bob"}) != 0 ||
         check_people_regions("exiv2", "microsoft-people-regions", {"Carol", "Existing", "Dave"}) != 0 ||
+        check_region_carriers("exiv2") != 0 ||
         check_write_sync_policy("exiv2") != 0 ||
         check_exiv2_text_gaps() != 0) {
       return 1;
