@@ -78,8 +78,10 @@ accessors — the accessor names themselves are not property ids.
   base entries it did not reconcile.
 - Sidecar pairing is unchanged: `merge_sidecar` and `sidecar_required` still
   apply.
-- ExifTool is asked only for the tags those ids represent. Exiv2 still parses
-  the file; the saving there is reconcile and dump work.
+- ExifTool is asked for the tags those ids represent and the sources of any
+  requested upcasts. With `report_casts`, it also reads upcast source tags for
+  previews; those previews use only the selectively reconciled canonical values.
+  Exiv2 still parses the file; the saving there is reconcile and dump work.
 - `umm::readMany` streams one result per path, on the calling thread, in input
   order. Per-file errors go to the callback. The return fails only for
   cancellation, a deadline, or argument errors (empty callback, unknown

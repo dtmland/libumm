@@ -642,6 +642,88 @@ int check_people_regions(const char* backend, const char* fixture,
   return 0;
 }
 
+int check_selective_region_previews() {
+  const std::vector<std::filesystem::path> paths = {
+      raw_stem("jpeg", "mwg-people-regions", ".jpg"),
+      raw_stem("jpeg", "microsoft-people-regions", ".jpg")};
+  const std::vector<std::string> previews = {"Alice; Bob", "Carol; Dave"};
+  constexpr auto target = "iptc.photo.personShownInTheImage";
+  auto candidate = [](const umm::Metadata& metadata) -> const umm::CastCandidate* {
+    for (const auto& item : metadata.castCandidates()) {
+      if (item.group == "regionsPeople" && item.direction == umm::CastDirection::up) {
+        return &item;
+      }
+    }
+    return nullptr;
+  };
+  umm::ReadOptions options;
+  options.backend = "exiftool";
+  options.merge_sidecar = false;
+  options.report_casts = true;
+  std::vector<umm::CastCandidate> expected;
+  std::vector<umm::Value> expected_values;
+  for (std::size_t i = 0; i < paths.size(); ++i) {
+    const auto full = umm::read(paths[i], options);
+    if (!full.ok() || !candidate(full.value()) || !full.value().get(target)) {
+      return fail("full region preview fixture");
+    }
+    expected.push_back(*candidate(full.value()));
+    expected_values.push_back(full.value().get(target)->value);
+    if (expected.back().source_preview != previews[i] ||
+        expected.back().status != umm::CastStatus::can_cast) {
+      return fail("full region preview content");
+    }
+  }
+  options.properties = std::vector<std::string>{target};
+  auto check = [&](const umm::Result<umm::Metadata>& result, std::size_t i) {
+    if (!result.ok() || !candidate(result.value()) ||
+        *candidate(result.value()) != expected[i] || !result.value().get(target) ||
+        result.value().get(target)->value != expected_values[i] ||
+        !result.value().dumpAll().empty() || !result.value().dumpUnmapped().empty() ||
+        result.value().get("iptc.photo.creator")) {
+      return false;
+    }
+    return true;
+  };
+  for (bool empty_upcast : {false, true}) {
+    if (empty_upcast) options.upcast = std::vector<std::string>{};
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+      const auto bytes = file_bytes(paths[i]);
+      if (!check(umm::read(paths[i], options), i) ||
+          !check(umm::read(std::as_bytes(std::span(bytes)), options), i)) {
+        return fail("selective path or bytes region preview");
+      }
+    }
+    std::size_t count = 0;
+    bool matched = true;
+    const auto batch = umm::readMany(
+        paths, options, [&](const auto& path, umm::Result<umm::Metadata> result) {
+          if (count >= paths.size() || path != paths[count] || !check(result, count)) {
+            matched = false;
+          }
+          ++count;
+        });
+    if (!batch.ok() || !matched || count != paths.size()) {
+      return fail("selective batch region preview");
+    }
+  }
+  options.properties = std::vector<std::string>{"iptc.photo.creator"};
+  const auto unrelated = umm::read(paths[0], options);
+  if (!unrelated.ok() || !candidate(unrelated.value()) ||
+      candidate(unrelated.value())->source_preview != previews[0] ||
+      !candidate(unrelated.value())->target_preview.empty() ||
+      unrelated.value().get(target) || !unrelated.value().dumpAll().empty()) {
+    return fail("unrelated selective property must not be reconciled");
+  }
+  options.report_casts = false;
+  const auto no_report = umm::read(paths[0], options);
+  if (!no_report.ok() || !no_report.value().castCandidates().empty() ||
+      no_report.value().get(target)) {
+    return fail("disabled report must not apply or report region casts");
+  }
+  return 0;
+}
+
 int check_region_carriers(const char* backend) {
   const auto jpeg = work_dir() / (std::string("regions-carriers-") + backend + ".jpg");
   std::filesystem::copy_file(raw_jpeg("mwg-people-regions.jpg"), jpeg,
@@ -882,6 +964,7 @@ int main() {
       check_hierarchical_keywords("exiftool") != 0 ||
       check_people_regions("exiftool", "mwg-people-regions", {"Alice", "Existing", "Bob"}) != 0 ||
       check_people_regions("exiftool", "microsoft-people-regions", {"Carol", "Existing", "Dave"}) != 0 ||
+      check_selective_region_previews() != 0 ||
       check_region_carriers("exiftool") != 0 ||
       check_write_sync_policy("exiftool") != 0) {
     return 1;

@@ -407,6 +407,14 @@ Lens model. Intentionally non-canonical.
 |---|---|---|---|---|
 | `videoTechnical` | up | [`iptc.video.videoFrameRate`](video.md#iptc.video.videoFrameRate) | H11 — Units / encodings; 1e-5° / 0.5 m | ExifTool QuickTime VideoFrameRate when the track group is absent |
 
+<a id="Xmp.MP.RegionInfo"></a>
+
+## `Xmp.MP.RegionInfo`
+
+| Group | Direction | Canonical partner | Heuristic | Citation |
+|---|---|---|---|---|
+| `regionsPeople` | up | [`iptc.photo.personShownInTheImage`](photo.md#iptc.photo.personShownInTheImage) | H4 — List ↔ list: union by display value | Microsoft MPRI Regions PersonDisplayName, unioned by display value. |
+
 <a id="Xmp.audio.ChannelType"></a>
 
 ## `Xmp.audio.ChannelType`
@@ -430,6 +438,14 @@ Lens model. Intentionally non-canonical.
 | Group | Direction | Canonical partner | Heuristic | Citation |
 |---|---|---|---|---|
 | `hierarchicalKeywords` | up | [`iptc.photo.keywords`](photo.md#iptc.photo.keywords) | H6 — Hierarchical ↔ flat (later) | lr:hierarchicalSubject leaf term after the last '\|' (H6), then union with existing keywords (H4). The cast schema has no separator field; '\|' is fixed in the citation. |
+
+<a id="Xmp.mwg-rs.Regions"></a>
+
+## `Xmp.mwg-rs.Regions`
+
+| Group | Direction | Canonical partner | Heuristic | Citation |
+|---|---|---|---|---|
+| `regionsPeople` | up | [`iptc.photo.personShownInTheImage`](photo.md#iptc.photo.personShownInTheImage) | H4 — List ↔ list: union by display value | MWG RegionList entries with Type Face and a Name, unioned by display value. |
 
 <a id="Xmp.video.Codec"></a>
 

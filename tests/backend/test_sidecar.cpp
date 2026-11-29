@@ -287,6 +287,76 @@ int test_unicode_pair(const std::string& backend) {
   return 0;
 }
 
+int test_uppercase_sidecar_write(const std::string& backend,
+                                 umm::StoragePolicy policy) {
+  const std::string name = backend +
+      (policy == umm::StoragePolicy::sidecar_only ? "-upper-only.jpg"
+                                                  : "-upper-mixed.jpg");
+  const auto media = copy_named(raw_jpeg("minimal.jpg"), name);
+  const auto lower = umm::sidecarPath(media);
+  auto upper = media;
+  upper.replace_extension(".XMP");
+  std::filesystem::remove(lower);
+  std::filesystem::remove(upper);
+  std::filesystem::copy_file(raw_sidecar("orphan.xmp"), upper);
+  const auto before = read_bytes(media);
+  umm::Metadata metadata;
+  if (!metadata.setHeadline("uppercase update").ok()) {
+    return fail("uppercase setHeadline");
+  }
+  const auto written = umm::write(media, metadata, wopts(backend, policy));
+  if (!written.ok()) {
+    std::fprintf(stderr, "uppercase write: %s (%s)\n",
+                 written.error().message.c_str(), written.error().detail.c_str());
+    return 1;
+  }
+  if (policy == umm::StoragePolicy::sidecar_only && read_bytes(media) != before) {
+    return fail("uppercase sidecar_only mutated media");
+  }
+  const auto found = umm::findSidecar(media);
+  if (!found || !std::filesystem::equivalent(*found, upper)) {
+    return fail("uppercase paired sidecar not reused");
+  }
+  if (std::filesystem::exists(lower) &&
+      !std::filesystem::equivalent(lower, upper)) {
+    return fail("uppercase sidecar shadowed by lowercase file");
+  }
+  const auto round = umm::read(*found, ropts(backend));
+  const auto headline = round.ok() ? round.value().headline() : std::nullopt;
+  const auto creator = round.ok() ? round.value().creator() : std::nullopt;
+  const auto* text =
+      headline ? std::get_if<std::string>(&headline->value.data) : nullptr;
+  const auto* names = creator ? as_list(*creator) : nullptr;
+  if (!text || *text != "uppercase update" || !names || names->empty() ||
+      names->front() != "Orphan Creator") {
+    return fail("uppercase update lost existing sidecar metadata");
+  }
+  if (!std::filesystem::exists(lower)) {
+    const auto upper_before = read_bytes(upper);
+    std::filesystem::copy_file(raw_sidecar("paired.xmp"), lower);
+    if (umm::findSidecar(media) != lower) {
+      return fail("lowercase sidecar must take precedence");
+    }
+    const auto second = umm::write(media, metadata, wopts(backend, policy));
+    if (!second.ok() || read_bytes(upper) != upper_before) {
+      return fail("lowercase precedence write");
+    }
+    std::filesystem::remove(lower);
+  }
+  const auto upper_before_embedded = read_bytes(upper);
+  const auto embedded = umm::write(
+      media, metadata, wopts(backend, umm::StoragePolicy::embedded_only));
+  if (!embedded.ok() || read_bytes(upper) != upper_before_embedded) {
+    return fail("embedded_only changed uppercase sidecar");
+  }
+  const auto standalone = umm::write(upper, metadata, wopts(backend, policy));
+  if (!standalone.ok() || !std::filesystem::exists(upper)) {
+    return fail("standalone uppercase sidecar write");
+  }
+  std::filesystem::remove(upper);
+  return 0;
+}
+
 int test_video_embedded_vs_sidecar() {
   umm::Backend* backend = umm::BackendManager::instance().get("exiftool");
   if (!backend || !backend->availability().available) {
@@ -343,6 +413,49 @@ int test_video_embedded_vs_sidecar() {
       only_title ? std::get_if<umm::LangAlt>(&only_title->value.data) : nullptr;
   if (!alt || alt->at("x-default") != "Embedded Title") {
     return fail("video unmerged title");
+  }
+  return 0;
+}
+
+int test_read_only_uppercase_policies() {
+  for (const auto policy : {umm::StoragePolicy::preferred,
+                            umm::StoragePolicy::sidecar_only,
+                            umm::StoragePolicy::sidecar_required}) {
+    const auto media = copy_named(raw_fixtures_dir() / "read-only" / "bmp" /
+                                      "sample.bmp",
+                                  "read-only-upper.bmp");
+    const auto lower = umm::sidecarPath(media);
+    auto upper = media;
+    upper.replace_extension(".XMP");
+    std::filesystem::remove(lower);
+    std::filesystem::remove(upper);
+    std::filesystem::copy_file(raw_sidecar("orphan.xmp"), upper);
+    const auto before = read_bytes(media);
+    umm::Metadata metadata;
+    if (!metadata.setHeadline("updated").ok()) {
+      return fail("read-only uppercase setHeadline");
+    }
+    const auto written = umm::write(media, metadata, wopts("exiftool", policy));
+    const auto found = umm::findSidecar(media);
+    if (!written.ok() ||
+        written.value().decision.method != umm::StorageDecision::Method::sidecar ||
+        read_bytes(media) != before || !found ||
+        !std::filesystem::equivalent(*found, upper) ||
+        (std::filesystem::exists(lower) &&
+         !std::filesystem::equivalent(lower, upper))) {
+      return fail("read-only uppercase sidecar write");
+    }
+    const auto round = umm::read(media, ropts("exiftool"));
+    const auto headline = round.ok() ? round.value().headline() : std::nullopt;
+    const auto creator = round.ok() ? round.value().creator() : std::nullopt;
+    const auto* text =
+        headline ? std::get_if<std::string>(&headline->value.data) : nullptr;
+    const auto* names = creator ? as_list(*creator) : nullptr;
+    if (!text || *text != "updated" || !names || names->empty() ||
+        names->front() != "Orphan Creator") {
+      return fail("read-only uppercase lost sidecar metadata");
+    }
+    std::filesystem::remove(upper);
   }
   return 0;
 }
@@ -407,7 +520,6 @@ int test_read_only_types() {
         return fail("sidecar-enabled property access");
       }
     }
-    std::filesystem::remove(sidecar);
     const auto written =
         umm::write(media, metadata, wopts("exiftool", umm::StoragePolicy::preferred));
     if (!written.ok() || written.value().decision.method !=
@@ -425,9 +537,71 @@ int test_read_only_types() {
       return fail("read-only sidecar value");
     }
     const auto round = umm::read(media, ropts("exiftool"));
-    if (!round.ok() || !round.value().title() ||
-        !has_container(*round.value().title(), "sidecar")) {
+    const auto title = round.ok() ? round.value().title() : std::nullopt;
+    const auto* alt = title ? std::get_if<umm::LangAlt>(&title->value.data) : nullptr;
+    if (!title || !alt || alt->at("x-default") != "Updated title" ||
+        !has_container(*title, "sidecar")) {
       return fail("read-only sidecar round trip");
+    }
+    if (kind == "avi" || kind == "wav" || kind == "asf") {
+      if (title->resolution != umm::Resolution::conflict ||
+          !has_container(*title, "embedded")) {
+        return fail("read-only conflict or embedded provenance lost");
+      }
+      auto strict = ropts("exiftool");
+      strict.conflicts_as_errors = true;
+      const auto rejected = umm::read(media, strict);
+      if (rejected.ok() ||
+          rejected.error().code != umm::ErrorCode::conflict_unresolved) {
+        return fail("read-only strict conflict not reported");
+      }
+      const auto report = umm::detectConflict(media, ropts("exiftool"));
+      if (!report.ok()) {
+        return fail("read-only detectConflict failed");
+      }
+      bool found_title = false;
+      for (const auto& conflict : report.value().entries) {
+        if (conflict.property_id != "iptc.video.title") {
+          continue;
+        }
+        found_title = true;
+        const auto resolved = umm::merge(report.value().metadata, conflict,
+                                         "Xmp.dc.title", "embedded");
+        const auto resolved_title = resolved.ok() ? resolved.value().title()
+                                                  : std::nullopt;
+        const auto* resolved_alt = resolved_title
+            ? std::get_if<umm::LangAlt>(&resolved_title->value.data) : nullptr;
+        if (!resolved_alt || resolved_alt->at("x-default") != "Embedded title") {
+          return fail("read-only embedded conflict candidate lost");
+        }
+      }
+      if (!found_title) {
+        return fail("read-only title conflict missing");
+      }
+      auto selective = ropts("exiftool");
+      selective.properties = std::vector<std::string>{"iptc.video.title"};
+      const auto selected = umm::read(media, selective);
+      const auto selected_title = selected.ok() ? selected.value().title()
+                                                : std::nullopt;
+      const auto* selected_alt = selected_title
+          ? std::get_if<umm::LangAlt>(&selected_title->value.data) : nullptr;
+      if (!selected_alt || selected_alt->at("x-default") != "Updated title" ||
+          selected_title->resolution != umm::Resolution::conflict) {
+        return fail("read-only selective read differs");
+      }
+      bool batched_ok = false;
+      const auto batched = umm::readMany(
+          std::vector<std::filesystem::path>{media}, ropts("exiftool"),
+          [&](const std::filesystem::path&, umm::Result<umm::Metadata> result) {
+            const auto item = result.ok() ? result.value().title() : std::nullopt;
+            const auto* item_alt = item
+                ? std::get_if<umm::LangAlt>(&item->value.data) : nullptr;
+            batched_ok = item_alt && item_alt->at("x-default") == "Updated title" &&
+                         item->resolution == umm::Resolution::conflict;
+          });
+      if (!batched.ok() || !batched_ok) {
+        return fail("read-only batched read differs");
+      }
     }
   }
   return 0;
@@ -462,7 +636,16 @@ int check_backend(const std::string& backend) {
   if (const int rc = test_unicode_pair(backend); rc != 0) {
     return rc;
   }
+  for (const auto policy : {umm::StoragePolicy::sidecar_only,
+                            umm::StoragePolicy::sidecar_required}) {
+    if (const int rc = test_uppercase_sidecar_write(backend, policy); rc != 0) {
+      return rc;
+    }
+  }
   if (backend == "exiftool") {
+    if (const int rc = test_read_only_uppercase_policies(); rc != 0) {
+      return rc;
+    }
     if (const int rc = test_read_only_types(); rc != 0) {
       return rc;
     }

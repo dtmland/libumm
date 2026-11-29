@@ -227,4 +227,14 @@ void append_upcast_source_tags(std::vector<std::string>& tags,
   }
 }
 
+void append_cast_report_source_tags(std::vector<std::string>& tags) {
+  std::vector<std::string> groups;
+  for (const CastGroupDef& group : kCastGroups) {
+    if (group.direction == "up") {
+      groups.emplace_back(group.id);
+    }
+  }
+  append_upcast_source_tags(tags, groups);
+}
+
 }  // namespace umm::internal

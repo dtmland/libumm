@@ -43,6 +43,8 @@ struct ReadOptions {
   // the matching persistence rule.
   bool sidecar_required{false};
   // When true, fill Metadata::castCandidates() with up/down/side previews.
+  // With properties set, previews use the selectively reconciled values;
+  // upcast source tags are still read even when no upcasts are requested.
   bool report_casts{false};
   CancelToken cancel;
   std::optional<std::chrono::steady_clock::time_point> deadline;
@@ -128,8 +130,8 @@ struct SyncReport {
 // --- Asset pairing (concept.md §28) -----------------------------------------
 // A media file and an XMP sidecar with the same stem in the same directory
 // are one asset. The sidecar extension is ".xmp".
-// On case-sensitive filesystems, ".xmp" is tried first, then ".XMP".
-// On case-insensitive filesystems the OS resolves the name.
+// ".xmp" is tried first, then ".XMP", including on case-sensitive Windows
+// directories. On case-insensitive filesystems the OS resolves the name.
 // A path that is itself an XMP sidecar is not paired with another sidecar.
 
 bool isXmpSidecarPath(const std::filesystem::path& path);
@@ -137,7 +139,8 @@ bool isXmpSidecarPath(const std::filesystem::path& path);
 // Canonical write path (same directory, same stem, ".xmp"), even if missing.
 std::filesystem::path sidecarPath(const std::filesystem::path& media);
 
-// Existing sidecar next to `media`, if any.
+// Existing sidecar next to `media`, if any. Writes reuse this path, falling
+// back to sidecarPath(media) only when no paired sidecar exists.
 std::optional<std::filesystem::path> findSidecar(
     const std::filesystem::path& media);
 
@@ -155,6 +158,8 @@ std::optional<std::filesystem::path> findSidecar(
 
 // Read + reconcile (docs/reconciliation-policy.md) into canonical Metadata.
 // Embedded metadata, plus sidecar XMP when merge_sidecar and a pair exists.
+// For BMP, MKV, AVI, WAV and ASF, sidecar XMP is the first same-tier
+// candidate; unequal embedded XMP still produces a conflict with both sources.
 // A standalone .xmp file is readable as sidecar-only. sidecar_required fails
 // when a non-sidecar path has no paired .xmp. ReadOptions::properties limits
 // reconciliation to those ids; listed-id values match a full read.

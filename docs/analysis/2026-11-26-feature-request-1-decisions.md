@@ -1,9 +1,14 @@
 # Feature request 1 — decision record and session plan — 2026-11-26
 
-Status: **F1–F5 implemented in v0.2.0** (sessions 52–59). **F6** (session 60),
-**F7** (session 61), **F8** (session 62), **F9** (session 63), and **F14**
-(session 71) are implemented toward v0.3.0.
-F10–F13 and F15–F16 remain accepted design only. The maintainer answered OQ-F1–OQ-F6 on 2026-11-26 (§5). The same
+Status: **F1–F5 implemented in v0.2.0** (sessions 52–59). **F6–F12,
+F14 and F16** are implemented toward v0.3.0. **F13** and the U6 part of
+**F15** have implementation and tests but remain pending backend and
+cross-platform verification; the U5 and U14 parts of F15 are implemented
+within their accepted scope. The F10 Exiv2 video spike result and F15 WAV
+routing clarification are recorded below. Original request acceptance has
+additional gaps listed in [feature-request-1.md](../feature-request-1.md).
+Session 77 verification and v0.3.0 release are pending.
+The maintainer answered OQ-F1–OQ-F6 on 2026-11-26 (§5). The same
 answers added F16 (metadata diff) and the §6 research on payload hashing. Sessions
 52–77 in [docs/implementation/](../implementation/) carry the *what*; this record
 keeps the *why*.
@@ -310,8 +315,8 @@ normalization) in one place instead of every caller re-implementing them.
 ## 3. Session map and releases
 
 Sessions are sized for about one hour. "Pairs with" marks small sessions that can share one
-sitting. Session numbers follow release order (OQ-F6): **v0.2.0** ships sessions 52–59
-(concurrency, cancellation, per-property access), **v0.3.0** ships sessions 60–77.
+sitting. Session numbers follow release order (OQ-F6): **v0.2.0** shipped sessions 52–59
+(concurrency, cancellation, per-property access); **v0.3.0** targets sessions 60–77.
 
 ### v0.2.0 — concurrency, cancellation, property access
 

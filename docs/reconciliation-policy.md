@@ -380,8 +380,9 @@ by
 
 A media file and an XMP sidecar with the **same stem** in the **same directory**
 are one asset (concept.md §28). Pairing uses the `.xmp` extension. On
-case-sensitive filesystems `.xmp` is tried first, then `.XMP`. On
-case-insensitive filesystems the OS resolves the name. A path that is itself
+all platforms `.xmp` is tried first, then `.XMP` (including case-sensitive
+Windows directories). On case-insensitive filesystems the OS resolves the name.
+A path that is itself
 `.xmp` is a standalone sidecar and is not paired with another sidecar.
 
 `ReadOptions::merge_sidecar` (default true) reads the paired sidecar when it
@@ -410,6 +411,11 @@ pairing: sidecar XMP is still same-tier as any embedded XMP; writes under
   (embedded XMP, then sidecar XMP, then IIM, then EXIF for default-ranked
   properties). `preferred_source` is that group's primary key. Every origin
   remains in `sources`.
+- For sidecar-only BMP, MKV, AVI, WAV and ASF, sidecar XMP comes first among
+  same-tier candidates, so a sidecar edit is visible on the next merged read.
+  Disagreement is still an unresolved `conflict`, and both candidates and
+  sources remain available. Family precedence (including GPS) is unchanged.
+  Other formats, including read-only RAW, retain embedded-first ordering.
 - Sidecar XMP present and embedded XMP absent: sidecar XMP is the XMP group
   and still outranks IIM/EXIF (`reconciled` / `single` as usual).
 
@@ -418,7 +424,8 @@ pairing: sidecar XMP is still same-tier as any embedded XMP; writes under
 ### Sidecar write
 
 `StoragePolicy::sidecar_only` writes **only** the XMP representations of
-write-sync to the paired `.xmp` path (create if missing) through the same
+write-sync to the existing paired sidecar, or the `.xmp` path if none exists,
+through the same
 temp + atomic rename path (M3). The media file is not modified.
 
 `StoragePolicy::sidecar_required` always writes the sidecar. If embedded

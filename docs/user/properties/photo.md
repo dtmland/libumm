@@ -1408,6 +1408,8 @@ Enter the name of the person shown in this image
 |---|---|---|---|---|---|
 | `personShown` | side | `iptc.photo.personShownInTheImageWithDetails.name` | H4 — List ↔ list: union by display value | partial | PersonInImageWDetails name to PersonInImage |
 | `personShown` | side | `iptc.photo.personShownInTheImageWithDetails.name` | H4 — List ↔ list: union by display value | partial | PersonInImage to PersonInImageWDetails name |
+| `regionsPeople` | up | `Xmp.MP.RegionInfo` | H4 — List ↔ list: union by display value | partial, one-way | Microsoft MPRI Regions PersonDisplayName, unioned by display value. |
+| `regionsPeople` | up | `Xmp.mwg-rs.Regions` | H4 — List ↔ list: union by display value | partial, one-way | MWG RegionList entries with Type Face and a Name, unioned by display value. |
 
 Casts are opt-in (`umm::cast`). See [canonical model heuristics](../../developer/canonical-model.md).
 

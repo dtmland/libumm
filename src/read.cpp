@@ -286,7 +286,9 @@ Result<LoadedRead> load_read(const std::filesystem::path& media,
     }
     selective_tags = exiftool_tags_for_properties(*options.properties);
     append_technical_source_tags(selective_tags, *options.properties);
-    if (options.upcast) {
+    if (options.report_casts) {
+      append_cast_report_source_tags(selective_tags);
+    } else if (options.upcast) {
       append_upcast_source_tags(selective_tags, *options.upcast);
     }
     selective = &selective_tags;
@@ -375,7 +377,9 @@ Result<LoadedRead> load_read_bytes(std::span<const std::byte> bytes,
     }
     selective_tags = exiftool_tags_for_properties(*options.properties);
     append_technical_source_tags(selective_tags, *options.properties);
-    if (options.upcast) {
+    if (options.report_casts) {
+      append_cast_report_source_tags(selective_tags);
+    } else if (options.upcast) {
       append_upcast_source_tags(selective_tags, *options.upcast);
     }
     selective = &selective_tags;
@@ -466,7 +470,9 @@ Result<void> readMany(
   if (options.properties) {
     selective_tags = internal::exiftool_tags_for_properties(*options.properties);
     internal::append_technical_source_tags(selective_tags, *options.properties);
-    if (options.upcast) {
+    if (options.report_casts) {
+      internal::append_cast_report_source_tags(selective_tags);
+    } else if (options.upcast) {
       internal::append_upcast_source_tags(selective_tags, *options.upcast);
     }
     selective = &selective_tags;

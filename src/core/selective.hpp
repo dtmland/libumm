@@ -16,6 +16,9 @@ std::vector<std::string> exiftool_tags_for_properties(
 void append_upcast_source_tags(std::vector<std::string>& tags,
                                const std::vector<std::string>& groups);
 
+// Include upcast sources when reporting previews, even without an upcast opt-in.
+void append_cast_report_source_tags(std::vector<std::string>& tags);
+
 // Source-table tags for requested technical.* pseudo-ids (session 66).
 // Includes File:ImageWidth/ImageHeight when technical.pixelSize is listed.
 void append_technical_source_tags(std::vector<std::string>& tags,

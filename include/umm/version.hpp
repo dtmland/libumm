@@ -7,7 +7,7 @@
 // umm::version(); they do not encode standards versions (concept.md §21).
 // Thread-safe: version() may be called from any thread.
 #define UMM_VERSION_MAJOR 0
-#define UMM_VERSION_MINOR 2
+#define UMM_VERSION_MINOR 3
 #define UMM_VERSION_PATCH 0
 
 #define UMM_VERSION_STRING_XSTR(s) #s

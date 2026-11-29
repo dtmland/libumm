@@ -4,9 +4,10 @@ Pre-1.0 (`0.y.z`): the C++ ABI is not stable. See [docs/abi-policy.md](../abi-po
 
 ## v0.3.0 (in progress)
 
-Not released. `SOVERSION` stays `0.2`; session 77 release verification and
-the version bump are pending. Sessions 70 and 76 are not yet verified complete.
-Consumers must rebuild against the eventual release; the C++ ABI is not stable.
+Not released. The version is prepared as `0.3.0`; pre-1.0 `SOVERSION`
+changes from `0.2` to `0.3`, so consumers must rebuild and relink. The C++ ABI
+is not stable. Session 77 verification, including CI and the documentation
+audit, remains pending; sessions 70 and 76 are not yet verified complete.
 
 ### Session 60 — DateTime shift and offset helpers
 
@@ -86,11 +87,13 @@ so disagreement remains available for cast preview rather than being silently
 rewritten. The base-key match is case-insensitive because the Exiv2 and
 ExifTool adapters capitalize the `HierarchicalSubject` tag differently.
 
-### Session 70 — People regions (pending)
+### Session 70 — People regions (verification pending)
 
-The F13 plan calls for an up-only cast from MWG and Microsoft people regions
-to person names, not synchronization of MWG and IPTC regions. This session is
-not yet verified complete; video regions are not planned.
+The `regionsPeople` upcast reads MWG face and Microsoft people-region names
+into photo person names. Existing names are unioned, not replaced. It does not
+synchronize MWG and IPTC regions; video regions are not planned. Tests cover
+fixtures and carrier provenance, but verification on both backends and across
+the release CI matrix remains pending.
 
 ### Session 71 — Durable writes
 
@@ -140,11 +143,13 @@ before returning, including on error or cancellation. This also fixes a latent
 bug where `iptc.video.keywords` (a lang-alt value) was compared as a string
 list, so two equivalent values were reported as differing.
 
-### Session 76 — Additional type mappings (pending)
+### Session 76 — Additional type mappings (verification pending)
 
-The F15 plan covers canonical reads and sidecar-based editing for BMP, MKV,
-AVI, WAV, and ASF, without embedded writes. This session is not yet verified
-complete, including its per-type and cross-platform coverage.
+BMP, MKV, AVI, WAV, and ASF are routed for sidecar-based editing rather than
+embedded writes. Tests exercise paired reads and writes for each type with
+ExifTool, including embedded XMP in AVI, WAV and ASF. Per-type backend and
+three-OS verification remains pending; container tags without a cited mapping
+are not promised as canonical values.
 
 ## v0.2.0
 

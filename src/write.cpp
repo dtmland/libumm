@@ -213,6 +213,12 @@ Result<WriteReport> write(const std::filesystem::path& media,
   if (options.dry_run) {
     return report;
   }
+  const auto sidecar_dest = [&] {
+    if (internal::is_xmp_sidecar_path(media)) {
+      return media;
+    }
+    return findSidecar(media).value_or(sidecarPath(media));
+  };
 
   if (mixed) {
     Result<void> embedded =
@@ -230,7 +236,7 @@ Result<WriteReport> write(const std::filesystem::path& media,
       return error;
     }
     Result<void> side =
-        commit_sidecar(*backend, sidecarPath(media), sidecar, options.durable);
+        commit_sidecar(*backend, sidecar_dest(), sidecar, options.durable);
     if (!side.ok()) {
       Error error = side.error();
       if (error.detail.empty()) {
@@ -244,7 +250,7 @@ Result<WriteReport> write(const std::filesystem::path& media,
 
   if (sidecar_write) {
     Result<void> written =
-        commit_sidecar(*backend, sidecarPath(media), changes, options.durable);
+        commit_sidecar(*backend, sidecar_dest(), changes, options.durable);
     if (!written.ok()) {
       return written.error();
     }

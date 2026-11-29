@@ -2068,13 +2068,28 @@ void add_document_groups(std::vector<Group>& groups, const BaseDocument& documen
 void reconcile_property(Metadata& metadata, const BaseDocument& embedded,
                         const BaseDocument* sidecar, std::string_view backend,
                         std::string_view property_id, bool video,
+                        bool sidecar_first,
                         std::vector<ConflictEntry>* disagreements) {
   std::vector<Group> groups;
   add_document_groups(groups, embedded, backend, property_id, "embedded",
                       video);
   if (sidecar) {
-    add_document_groups(groups, *sidecar, backend, property_id, "sidecar",
-                        video);
+    std::vector<Group> sidecar_groups;
+    add_document_groups(sidecar_groups, *sidecar, backend, property_id,
+                        "sidecar", video);
+    for (Group& sidecar_group : sidecar_groups) {
+      auto position = groups.end();
+      if (sidecar_first) {
+        position = std::find_if(
+            groups.begin(), groups.end(), [&](const Group& group) {
+              return group.family == sidecar_group.family &&
+                     group.rank == sidecar_group.rank &&
+                     !group.sources.empty() &&
+                     group.sources.front().container == "embedded";
+            });
+      }
+      groups.insert(position, std::move(sidecar_group));
+    }
   }
   classify(metadata, property_id, std::move(groups), disagreements);
 }
@@ -2112,6 +2127,9 @@ Result<Metadata> reconcile(const BaseDocument& document,
   const MediaDomain domain = media_domain_from_file_type(file_type);
   metadata.setMediaDomain(domain);
   const bool video = domain == MediaDomain::video;
+  const bool sidecar_first = file_type == "BMP" || file_type == "MKV" ||
+                             file_type == "AVI" || file_type == "WAV" ||
+                             file_type == "ASF";
   const std::vector<std::string_view> ids =
       video ? mapped_video_property_ids() : mapped_photo_property_ids();
   for (std::string_view id : ids) {
@@ -2119,7 +2137,7 @@ Result<Metadata> reconcile(const BaseDocument& document,
       continue;
     }
     reconcile_property(metadata, document, sidecar, backend_id, id, video,
-                       disagreements);
+                       sidecar_first, disagreements);
   }
   if (!only_ids) {
     metadata.recomputeUnmapped();
