@@ -70,6 +70,8 @@ Photo side casts (`locationShownLegacy`, `personShown`, `creatorImageCreator`) c
 
 **Tools** — backends that read or write metadata for the type. Names are the `exiv2` (libexiv2) and `exiftool` backend ids. A name with no role, or only **preferred**, can both read and write. **read** means that backend does not write. **preferred** is what `umm::read` / `umm::write` select when `backend` is empty and that backend is available; otherwise the first available backend. An explicit `backend` is a hard pin. Exiv2 video read is rudimentary and disabled in the bundled build. **BMFF build** means Exiv2 read needs `enable_bmff`.
 
+Exiv2 0.28.9 can return dimensions but miss embedded EXIF and XMP in ExifTool-written HEIC because of its BMFF item parsing. Use ExifTool when those fields must be read from this layout; a successful Exiv2 read does not prove that the metadata was recovered.
+
 ISO BMFF whose brand is not HEIC, HEIF, AVIF, CR3, JXL, or QuickTime is sniffed as MP4. Section 4 lists extra ExifTool containers that this table does not route.
 
 ---

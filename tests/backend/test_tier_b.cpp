@@ -176,6 +176,45 @@ int main() {
         rc != 0) {
       return rc;
     }
+    const auto cr3_base = exiv2->readBase(cr3);
+    if (!cr3_base.ok() ||
+        !base_has_key_with_value(cr3_base.value(), "Exif.Image.Make", "Canon")) {
+      return fail("CR3 Exiv2 missing Canon EXIF make");
+    }
+  }
+
+  const auto truncated_cr3 = raw_corpus("raw/canon-truncated-preview.cr3");
+  if (const int rc = require_file(truncated_cr3, "raw/canon-truncated-preview.cr3");
+      rc != 0) {
+    return rc;
+  }
+  if (exiftool && exiftool->availability().available) {
+    umm::ReadOptions tool_opts;
+    tool_opts.backend = "exiftool";
+    const auto truncated_read = umm::read(truncated_cr3, tool_opts);
+    if (!truncated_read.ok()) {
+      return fail("truncated-preview CR3 ExifTool read failed");
+    }
+    if (const int rc = expect_positive_pixels(truncated_read.value(),
+                                              "truncated-preview CR3 ExifTool");
+        rc != 0) {
+      return rc;
+    }
+  }
+  if (exiv2 && exiv2->availability().available) {
+    umm::ReadOptions exiv2_opts;
+    exiv2_opts.backend = "exiv2";
+    const auto truncated_read = umm::read(truncated_cr3, exiv2_opts);
+    if (truncated_read.ok()) {
+      if (const int rc = expect_positive_pixels(truncated_read.value(),
+                                                "truncated-preview CR3 Exiv2");
+          rc != 0) {
+        return rc;
+      }
+    } else if (truncated_read.error().code != umm::ErrorCode::backend_failed &&
+               truncated_read.error().code != umm::ErrorCode::format_corrupt) {
+      return fail("truncated-preview CR3 unexpected Exiv2 error");
+    }
   }
 
   const auto jxl = raw_corpus("jxl/codestream.jxl");

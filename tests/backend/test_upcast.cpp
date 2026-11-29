@@ -1,4 +1,7 @@
 #include "read_base_checks.hpp"
+#include "core/call_context.hpp"
+#include "core/cast.hpp"
+#include "core/selective.hpp"
 #include "umm/umm.hpp"
 
 #include <cmath>
@@ -211,6 +214,120 @@ int check_selective(const char* backend) {
   }
   if (read.value().get("iptc.video.recordingDevice")) {
     return fail("selective upcast applied an unlisted target");
+  }
+  return 0;
+}
+
+int check_capture_companions() {
+  auto* backend = umm::BackendManager::instance().get("exiftool");
+  const auto jpeg = work_dir() / "capture-companion-gps.jpg";
+  std::filesystem::copy_file(raw_jpeg("iphone-heic-layout.jpg"), jpeg,
+                             std::filesystem::copy_options::overwrite_existing);
+  umm::BaseChanges gps_changes;
+  for (const auto& [key, value] : std::vector<std::pair<std::string, std::string>>{
+           {"GPSLatitude", "23.5"}, {"GPSLatitudeRef", "S"},
+           {"GPSLongitude", "87.5"}, {"GPSLongitudeRef", "W"},
+           {"GPSAltitude", "12"}, {"GPSAltitudeRef", "Below Sea Level"}}) {
+    gps_changes.upserts.push_back(
+        {{"Exif", "Exif.GPSInfo." + key}, "string", value});
+  }
+  if (!backend->writeBase(jpeg, gps_changes).ok()) {
+    return fail("write GPS companion fixture");
+  }
+  const auto full_doc = backend->readBase(jpeg);
+  if (!full_doc.ok()) return fail("read full GPS companion fixture");
+  std::vector<std::string> tags;
+  umm::internal::append_upcast_source_tags(tags, {"capturePosition"});
+  umm::Result<umm::BaseDocument> selective_doc = [&]() {
+    umm::internal::SelectiveTagGuard guard(&tags);
+    return backend->readBase(jpeg);
+  }();
+  if (!selective_doc.ok()) return fail("read selective GPS companion fixture");
+  auto gps_result = [](const umm::BaseDocument& document) {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    metadata.assignBase(document.entries);
+    umm::CastOptions options;
+    options.groups = {"capturePosition"};
+    auto candidates = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "MOV", nullptr);
+    umm::internal::apply_cast_candidates(metadata, candidates, options, nullptr);
+    return std::pair{std::move(candidates), std::move(metadata)};
+  };
+  const auto full = gps_result(full_doc.value());
+  const auto selective = gps_result(selective_doc.value());
+  if (full.first.empty() || full.first != selective.first ||
+      std::find(full.first.front().notes.begin(), full.first.front().notes.end(),
+                "H20 extra GPS tags stay unmapped") == full.first.front().notes.end()) {
+    return fail("selective GPS companion candidate differs from full");
+  }
+  const auto full_shot = full.second.get("iptc.video.locationShot");
+  const auto selected_shot = selective.second.get("iptc.video.locationShot");
+  const auto* location = as_structs(selected_shot);
+  if (!full_shot || !selected_shot || full_shot->value != selected_shot->value ||
+      !location || location->empty() ||
+      std::fabs(struct_number(location->front(), "gpsLatitude") + 23.5) > 1e-4 ||
+      std::fabs(struct_number(location->front(), "gpsLongitude") + 87.5) > 1e-4 ||
+      std::fabs(struct_number(location->front(), "gpsAltitude") + 12) > 1e-4) {
+    return fail("selective GPS companion coordinates differ from full");
+  }
+
+  const auto mov = work_dir() / "capture-companion-role.mov";
+  std::filesystem::copy_file(raw_stem("video", "iphone-style", ".mov"), mov,
+                             std::filesystem::copy_options::overwrite_existing);
+  umm::BaseChanges role;
+  role.upserts.push_back(
+      {{"QuickTime", "QuickTime.Keys.location.role"}, "string", "Real Location"});
+  if (!backend->writeBase(mov, role).ok()) return fail("write role companion fixture");
+  umm::ReadOptions options;
+  options.backend = "exiftool";
+  options.merge_sidecar = false;
+  options.report_casts = true;
+  const auto full_role = umm::read(mov, options);
+  options.properties = std::vector<std::string>{"iptc.video.locationShot"};
+  const auto selected_role = umm::read(mov, options);
+  auto find_capture = [](const umm::Metadata& metadata) -> const umm::CastCandidate* {
+    for (const auto& item : metadata.castCandidates()) {
+      if (item.group == "capturePosition" && item.direction == umm::CastDirection::up) {
+        return &item;
+      }
+    }
+    return nullptr;
+  };
+  if (!full_role.ok() || !selected_role.ok() || !find_capture(full_role.value()) ||
+      !find_capture(selected_role.value()) ||
+      *find_capture(full_role.value()) != *find_capture(selected_role.value()) ||
+      std::find(find_capture(full_role.value())->notes.begin(),
+                find_capture(full_role.value())->notes.end(),
+                "H18 skipped Keys location for role != 0") ==
+          find_capture(full_role.value())->notes.end()) {
+    return fail("selective role companion candidate differs from full");
+  }
+  const auto bytes = file_bytes(mov);
+  const auto byte_role = umm::read(std::as_bytes(std::span(bytes)), options);
+  bool batch_matches = false;
+  const std::vector<std::filesystem::path> paths{mov};
+  const auto batch = umm::readMany(paths, options,
+      [&](const auto&, umm::Result<umm::Metadata> result) {
+        batch_matches = result.ok() && find_capture(result.value()) &&
+                        *find_capture(result.value()) == *find_capture(full_role.value());
+      });
+  if (!byte_role.ok() || !find_capture(byte_role.value()) ||
+      *find_capture(byte_role.value()) != *find_capture(full_role.value()) ||
+      !batch.ok() || !batch_matches) {
+    return fail("bytes or batch role candidate differs from full");
+  }
+  options.report_casts = false;
+  options.upcast = std::vector<std::string>{"capturePosition"};
+  const auto selected_upcast = umm::read(mov, options);
+  options.properties.reset();
+  const auto full_upcast = umm::read(mov, options);
+  if (!selected_upcast.ok() || !full_upcast.ok() ||
+      !find_capture(selected_upcast.value()) || !find_capture(full_upcast.value()) ||
+      *find_capture(selected_upcast.value()) != *find_capture(full_upcast.value()) ||
+      selected_upcast.value().get("iptc.video.locationShot") !=
+          full_upcast.value().get("iptc.video.locationShot")) {
+    return fail("selective role upcast differs from full");
   }
   return 0;
 }
@@ -956,6 +1073,7 @@ int main() {
   }
   if (check_rejected() != 0 || check_iphone("exiftool") != 0 ||
       check_gopro("exiftool") != 0 || check_selective("exiftool") != 0 ||
+      check_capture_companions() != 0 ||
       check_write_follows("exiftool") != 0 ||
       check_technical("exiftool") != 0 || check_exiv2_gap() != 0 ||
       check_windows_xp("exiftool") != 0 || check_windows_xp_kept("exiftool") != 0 ||

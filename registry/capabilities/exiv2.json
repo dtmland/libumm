@@ -282,7 +282,7 @@
         "container_gps": "none",
         "geotiff": "none"
       },
-      "notes": "BMFF read requires enable_bmff build"
+      "notes": "BMFF read requires enable_bmff build; Exiv2 0.28.9 can miss embedded EXIF and XMP in ExifTool-written HEIC (iinf/iloc limitations)"
     },
     {
       "type": "HEIF",

@@ -512,6 +512,7 @@ if(UMM_BUILD_TESTS)
     target_include_directories(test_upcast
       PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/backend"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
     )
     umm_apply_fixture_dir(test_upcast)
     if(UMM_EXIFTOOL_SCRIPT AND UMM_PERL_EXECUTABLE)

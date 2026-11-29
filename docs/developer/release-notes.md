@@ -116,7 +116,8 @@ media essence for JPEG, PNG, WebP, and MP4/MOV, ignoring metadata edits. The
 `PayloadDigest::scheme` is `exiftool-imagedatahash-sha256`; libumm hashes the
 same bytes as ExifTool's `ImageDataHash`, verified by a live cross-check.
 Backend-free and thread-safe. Unsupported types return
-`unsupported_capability`; truncated containers return `format_corrupt`.
+`unsupported_capability`; detected structural errors return `format_corrupt`.
+A truncated JPEG scan can still yield a digest of the available bytes.
 
 ### Session 74 — Metadata diff and file comparison
 

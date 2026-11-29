@@ -477,8 +477,13 @@ std::optional<std::string> exiftool_tag_for_base_key(std::string_view base_key) 
     const auto dot = name->find('.');
     if (dot != std::string::npos) {
       const std::string group = name->substr(0, dot);
-      const std::string tag = name->substr(dot + 1);
+      std::string tag = name->substr(dot + 1);
       if (group == "Keys" || group == "UserData" || group == "ItemList") {
+        if (group == "Keys" && tag == "location.ISO6709") {
+          tag = "GPSCoordinates";
+        } else if (group == "Keys" && tag == "location.role") {
+          tag = "LocationRole";
+        }
         return group + ":" + tag;
       }
     }

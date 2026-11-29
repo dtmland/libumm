@@ -35,6 +35,7 @@ REQUIRED_IDS = (
     "raw-panasonic-rw2",
     "heic-quicktime",
     "raw-canon-cr3",
+    "raw-canon-cr3-truncated-preview",
     "jxl-codestream",
 )
 MEDIA_SUFFIXES = {
@@ -153,7 +154,13 @@ class TestCorpusManifest(unittest.TestCase):
             for field in REQUIRED_FIELDS:
                 self.assertIn(field, row)
             self.assertTrue(row["url"].startswith("https://"))
-            self.assertIn(f"/exiftool/{pin}/", row["url"])
+            if row["id"] == "raw-canon-cr3":
+                self.assertEqual(
+                    row["url"],
+                    "https://raw.githubusercontent.com/Exiv2/exiv2/v0.28.9/test/data/Canon-R6-pruned.CR3",
+                )
+            else:
+                self.assertIn(f"/exiftool/{pin}/", row["url"])
             self.assertRegex(row["sha256"], r"^[0-9a-f]{64}$")
             self.assertIsInstance(row["bytes"], int)
             self.assertGreater(row["bytes"], 0)

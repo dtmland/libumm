@@ -223,6 +223,19 @@ void append_upcast_source_tags(std::vector<std::string>& tags,
           tags.push_back(*tag);
         }
       }
+      if (group == "capturePosition") {
+        // capture_position_up uses these companions for signs, altitude,
+        // role gating, and its H20 diagnostic, in addition to the rule sources.
+        for (const std::string_view key : {
+                 "QuickTime.Keys.location.role",
+                 "Exif.GPSInfo.GPSLatitude", "Exif.GPSInfo.GPSLatitudeRef",
+                 "Exif.GPSInfo.GPSLongitude", "Exif.GPSInfo.GPSLongitudeRef",
+                 "Exif.GPSInfo.GPSAltitude", "Exif.GPSInfo.GPSAltitudeRef",
+                 "Exif.GPSInfo.GPSDateStamp", "Exif.GPSInfo.GPSTimeStamp",
+                 "Exif.GPSInfo.GPSImgDirection", "Exif.GPSInfo.GPSSpeed"}) {
+          add_base_key(tags, key);
+        }
+      }
     }
   }
 }

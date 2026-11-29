@@ -270,7 +270,7 @@ inline constexpr CapabilityRecord kCapabilityRecords[] = {
         Access::read,
         Access::none,
         Access::none,
-        "BMFF read requires enable_bmff build",
+        "BMFF read requires enable_bmff build; Exiv2 0.28.9 can miss embedded EXIF and XMP in ExifTool-written HEIC (iinf/iloc limitations)",
     },
     {
         "HEIF",

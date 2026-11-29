@@ -360,7 +360,9 @@ int main() {
   const umm::BackendCapability* heic_et = find_backend(heic.value(), "exiftool");
   if (!heic_exiv2 || heic_exiv2->categories.exif != umm::Access::read ||
       heic_exiv2->categories.xmp != umm::Access::read ||
-      heic_exiv2->notes.find("BMFF") == std::string::npos) {
+      heic_exiv2->notes.find("BMFF") == std::string::npos ||
+      heic_exiv2->notes.find("can miss embedded EXIF and XMP") ==
+          std::string::npos) {
     return fail("HEIC Exiv2 BMFF read-only");
   }
   if (!heic_et || heic_et->categories.exif != umm::Access::read_write ||

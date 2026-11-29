@@ -594,6 +594,11 @@ def master_list_lines(
             "read is rudimentary and disabled in the bundled build. **BMFF build** means Exiv2 read needs "
             "`enable_bmff`.",
             "",
+            "Exiv2 0.28.9 can return dimensions but miss embedded EXIF and XMP in "
+            "ExifTool-written HEIC because of its BMFF item parsing. Use ExifTool "
+            "when those fields must be read from this layout; a successful Exiv2 "
+            "read does not prove that the metadata was recovered.",
+            "",
             "ISO BMFF whose brand is not HEIC, HEIF, AVIF, CR3, JXL, or QuickTime is sniffed as "
             "MP4. Section 4 lists extra ExifTool containers that this table does not route.",
             "",

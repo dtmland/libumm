@@ -41,6 +41,14 @@ version: ffmpeg 6.1.1 (Ubuntu jammy); libaom-av1 -still-picture 1; 16x16 gray
 url: n/a (synthetic; bytes committed in tests/fixtures/generator/generate.py)
 retrieval_date: 2026-09-29
 notes: ffmpeg has no heif muxer in this pin, so HEIC is not generated. CR3
-and JXL2 samples are ExifTool 13.59 t/images URLs in tests/corpus/manifest.json
+and JXL2 samples are pinned upstream URLs in tests/corpus/manifest.json
 (decision M6). ExifTool 13.59 writes EXIF and XMP in HEIC/AVIF/CR3 but leaves
 IPTC-IIM tags unchanged, so those ExifTool capability rows list iptc as none.
+
+The Exiv2 type table is not a guarantee of every layout: on the Tier B HEIC
+after ExifTool 13.59 writes metadata, Exiv2 0.28.9 returns image dimensions
+but misses the embedded EXIF and XMP. Its `iinf` parser reads a 16-bit count
+for this version-2 box (which uses 32 bits); its `iloc` handling of 18-byte
+entries also ignores the extent offset when a base offset is present. The
+cross-backend regression remains enabled and fails until a safe upstream
+fix is available. The ExifTool backend can read the written values.
