@@ -36,6 +36,11 @@ int expect_skip(std::string_view json_key) {
 }  // namespace
 
 int main() {
+  if (umm::internal::exiftool_tag_for_base_key("ExifTool.Composite.GPSLatitude") ||
+      umm::internal::exiftool_tag_for_base_key("ExifTool.Composite.Rotation")) {
+    std::fprintf(stderr, "derived Composite diagnostics must be read-only\n");
+    return 1;
+  }
   if (expect_key("IFD0:ImageHeight", "Exif", "Exif.Image.ImageLength") != 0 ||
       expect_key("IFD0:Artist", "Exif", "Exif.Image.Artist") != 0 ||
       expect_key("ExifIFD:DateTimeOriginal", "Exif",

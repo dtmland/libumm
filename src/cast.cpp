@@ -55,15 +55,13 @@ Result<CastReport> cast(const std::filesystem::path& media, CastDirection direct
     return make_report(std::move(value), std::move(candidates));
   }
 
-  BaseChanges extra;
-  internal::apply_cast_candidates(value, candidates, options, &extra, &carriers);
+  internal::apply_cast_candidates(value, candidates, options, nullptr, &carriers);
   for (const CastCandidate& candidate : candidates) {
     if (candidate.group == "regionsPeople" && direction == CastDirection::up) {
       internal::record_upcast_provenance(value, candidate, asset.backend_id,
                                         &carriers);
     }
   }
-  (void)extra;
   candidates = internal::evaluate_casts(value, direction, options, asset.file_type,
                                         caps_ptr, &carriers);
   value.assignCastCandidates(candidates);
@@ -78,7 +76,8 @@ Result<CastReport> cast(const std::filesystem::path& media, CastDirection direct
   } else {
     write_options.downcast = std::vector<std::string>{};
   }
-  Result<WriteReport> written = write(media, value, write_options);
+  Result<WriteReport> written = internal::write_with_downcast_force(
+      media, value, write_options, direction == CastDirection::down && options.force);
   if (!written.ok()) {
     return written.error();
   }

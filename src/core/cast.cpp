@@ -2646,8 +2646,9 @@ void merge_base_changes(BaseChanges& dest, BaseChanges extra) {
 BaseChanges downcast_write_changes(const Metadata& metadata,
                                    const WriteOptions& options,
                                    std::string_view file_type,
-                                   const Capabilities* caps) {
+                                   const Capabilities* caps, bool force) {
   CastOptions cast_options;
+  cast_options.force = force;
   cast_options.dry_run = true;
   if (options.downcast) {
     cast_options.groups = *options.downcast;

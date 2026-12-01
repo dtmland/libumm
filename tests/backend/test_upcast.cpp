@@ -351,6 +351,33 @@ int check_capture_companions() {
       independent_selective_shot->value != independent_shot->value) {
     return fail("selective independent loci GPS differs from full read");
   }
+  const auto independent_bytes = file_bytes(mov);
+  const auto independent_buffer =
+      umm::read(std::as_bytes(std::span(independent_bytes)), options);
+  bool independent_batch_ok = false;
+  const auto independent_batch = umm::readMany(paths, options, [&](const auto&, auto result) {
+    const auto property = result.ok()
+        ? result.value().get("iptc.video.locationShot") : std::nullopt;
+    independent_batch_ok = property && property->value == independent_shot->value;
+  });
+  if (!independent_buffer.ok() ||
+      !independent_buffer.value().get("iptc.video.locationShot") ||
+      independent_buffer.value().get("iptc.video.locationShot")->value !=
+          independent_shot->value ||
+      !independent_batch.ok() || !independent_batch_ok) {
+    return fail("buffer/batch independent loci GPS differs from full read");
+  }
+  for (const std::string role : {"real", "fictional"}) {
+    loci.upserts.front().value =
+        "Independent Role=" + role + " Lat=30 Lon=20 Alt=5 Body=Earth Notes=";
+    if (!backend->writeBase(mov, loci).ok()) {
+      return fail("write nonshooting independent loci");
+    }
+    const auto nonshooting = umm::read(mov, options);
+    if (!nonshooting.ok() || nonshooting.value().get("iptc.video.locationShot")) {
+      return fail("loci must honor its own nonshooting role");
+    }
+  }
   return 0;
 }
 
@@ -422,6 +449,10 @@ int check_location_roles() {
     // A caller-created payload has no base snapshot: protect the live role.
     umm::Metadata payload;
     payload.setMediaDomain(umm::MediaDomain::video);
+    if (role == "2") {
+      payload.assignBase({
+          {{"QuickTime", "QuickTime.Keys.location.role"}, "string", "0"}});
+    }
     umm::Structure gps{{"gpsLatitude", umm::Value{shooting ? 37.0 : 10.0}},
                        {"gpsLongitude", umm::Value{shooting ? -122.0 : 20.0}}};
     (void)payload.set("iptc.video.locationShot",

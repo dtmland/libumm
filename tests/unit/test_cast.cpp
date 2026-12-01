@@ -316,6 +316,15 @@ int main() {
         std::optional<std::string>{"+37.0-122.0/"}) {
       return fail("legacy Keys GPS lookup alias");
     }
+    auto legacy = entries;
+    legacy.push_back(
+        entry("QuickTime", "QuickTime.Keys.GPSCoordinates", "+10+20/"));
+    metadata.assignBase(legacy);
+    if (metadata.dumpValue({"QuickTime", "QuickTime.Keys.GPSCoordinates"}) !=
+        std::optional<std::string>{"+10+20/"}) {
+      return fail("exact legacy lookup must precede alias fallback");
+    }
+    metadata.assignBase(entries);
     const bool shooting = role.empty() || role == "0";
     umm::CastOptions options;
     options.groups = {"capturePosition"};

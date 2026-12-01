@@ -1682,6 +1682,7 @@ Video Location Shot GPS lives on the IPTC Location struct. QuickTime GPS is a `c
 | `capturePosition` | up | `Exif.GPSInfo.GPSLatitude` | H10 — Fan-in: combine per rule (GPS refs) | partial | EXIF GPS IFD combined with latitude/longitude refs (H10); extra GPS tags remain unmapped (H20) |
 | `capturePosition` | up | `Exif.GPSInfo.GPSLongitude` | H10 — Fan-in: combine per rule (GPS refs) | partial | EXIF GPS IFD combined with latitude/longitude refs (H10); extra GPS tags remain unmapped (H20) |
 | `capturePosition` | up | `QuickTime.Keys.location.ISO6709` | H11 — Units / encodings; 1e-5° / 0.5 m | partial | Apple QuickTime Keys location.ISO6709; H18 role 0 or absent only |
+| `capturePosition` | up | `ExifTool.UserData.LocationInformation` | H18 — Role filter: Keys location when role is 0 or absent | partial | QuickTime UserData loci / LocationInformation; its own shooting role only, independent of Keys |
 | `capturePosition` | up | `QuickTime.UserData.GPSCoordinates` | H11 — Units / encodings; 1e-5° / 0.5 m | partial | QuickTime UserData copyright-xyz / GPSCoordinates |
 
 Casts are opt-in (`umm::cast`). See [canonical model heuristics](../../developer/canonical-model.md).

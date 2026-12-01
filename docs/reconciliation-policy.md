@@ -370,7 +370,8 @@ invalid, empty, nonzero, or ambiguous roles fail closed. ExifTool's
 `dumpValue` retains the historical `QuickTime.Keys.GPSCoordinates` lookup alias.
 Source priority is Keys, UserData `GPSCoordinates` (©xyz), UserData
 `LocationInformation` (loci), then actual EXIF GPS. The loci source uses its own
-shooting role, independent of Keys; malformed or ambiguous loci fields are rejected.
+shooting role, independent of Keys; malformed or ambiguous loci fields and
+explicit non-Earth bodies are rejected.
 No coordinate-equality inference is used to identify a Composite source.
 Composite GPS stays under `ExifTool.Composite.*` as read-only derived
 diagnostics, never actual EXIF GPS or a capture-position source. Full and
@@ -380,6 +381,8 @@ Downcasting preserves Keys when its role is nonzero or invalid, even with
 `force`, and never changes the role. An independent UserData ©xyz write remains
 eligible. Existing differing eligible destinations require `force`; an equal
 Keys value does not suppress creation or conflict checking of UserData.
+Explicit `umm::cast(..., down, ...)` carries `CastOptions::force` through the
+normal atomic write pipeline; ordinary `umm::write` never implicitly forces.
 `umm::write` checks the destination's current base metadata, not a possibly
 absent or stale payload snapshot, before applying this protection. It does not
 rewrite loci.

@@ -103,7 +103,7 @@ Capability discovery in libumm is **per backend, per file type, and per metadata
 | Exiv2 read/write ⊂ ExifTool read/write | **No.** ExifTool writes many types Exiv2 can only read. The reverse also happens: Exiv2 **writes PGF**; ExifTool is **read-only** for PGF. |
 | Same file type ⇒ same metadata categories | **No.** Example: Exiv2’s table has **no Exif** on PNG and **no IPTC** on WebP. ExifTool lists both containers as **r/w** (PNG including Exif; WebP via Exif/XMP rather than a separate IPTC column). |
 | Video/audio/documents | Exiv2 has only **rudimentary read** of a few video/RIFF types. ExifTool covers video, audio, documents, fonts, archives, and more. |
-| Same file type ⇒ same **location** metadata | **No.** Location is several encodings (EXIF GPS, IPTC/XMP named place, XMP GPS, QuickTime `GPSCoordinates`, GeoTIFF). Exiv2 has **no** location on identify-only types (BMP/GIF/TGA), **no EXIF GPS on PNG**, **no IPTC named place on WebP**, and **no video location write**. ExifTool lists **GPS** as r/w/c and writes location on many types Exiv2 can only read (CR3, HEIC, AVIF, JXL, RAF, MOV/MP4, …). |
+| Same file type ⇒ same **location** metadata | **No.** Location is several encodings (EXIF GPS, IPTC/XMP named place, XMP GPS, QuickTime `GPSCoordinates`, GeoTIFF). Exiv2 has **no** location on identify-only types (BMP/GIF/TGA), **no EXIF GPS on PNG**, **no IPTC named place on WebP**, and **no video location write**. ExifTool lists **GPS** as r/w/c and writes location on many types with read-only or restricted Exiv2 support (CR3, HEIC, AVIF, JXL, RAF, MOV/MP4, …). |
 
 So: treat Exiv2 as the **narrow native C++ image/RAW backend**, and ExifTool as the **broad compatibility backend**. Prefer ExifTool when write access, format coverage, or **location write** matters (the [concept.md](analysis/concept.md) CR3 example; PNG EXIF GPS; video GPS).
 
@@ -118,7 +118,7 @@ Legend used below:
 
 ## 1. Exiv2 supported types
 
-Official Exiv2 table (metadata categories per type). BMFF types (AVIF, CR3, HEIF, HEIC) are a **build option** (`enable_bmff=1`). Naked JPEG XL *codestreams* do not contain Exif/IPTC/XMP. Other unlisted TIFF-like RAW files may still read. RAF extra internal metadata is only partially supported.
+Exiv2 table with libumm safety restrictions (metadata categories per type). BMFF types (AVIF, CR3, HEIF, HEIC) are a **build option** (`enable_bmff=1`); libumm disables HEIC/HEIF metadata reads as described above. Naked JPEG XL *codestreams* do not contain Exif/IPTC/XMP. Other unlisted TIFF-like RAW files may still read. RAF extra internal metadata is only partially supported.
 
 | Type | Exif | IPTC | XMP | Comments | ICC | Thumbnail |
 |---|---|---|---|---|---|---|
@@ -415,7 +415,7 @@ QuickTime **file** metadata can be written for MOV/MP4-family files even though 
 ## 6. Implications for libumm
 
 1. **JPEG, TIFF, DNG, and common writable RAW** can use Exiv2 or ExifTool; Exiv2 is the natural native default. **Location read/write** (EXIF GPS and IPTC/XMP named place) works in **both** backends on these types.
-2. **CR3, HEIC/HEIF, AVIF, JXL, RAF, RW2, MRW, SR2** should advertise **read via Exiv2 (when built with BMFF) / write via ExifTool** — including **`setLocation()`**.
+2. **CR3, AVIF, JXL, RAF, RW2, MRW, SR2** advertise **read via Exiv2 (with BMFF support where required) / write via ExifTool** — including **`setLocation()`**. **HEIC/HEIF read and embedded write require ExifTool**; libumm rejects Exiv2 reads for these types.
 3. **PGF write** (including location) is an Exiv2-only backend capability.
 4. **PNG Exif / EXIF GPS** is not interchangeable (ExifTool yes; Exiv2 table **no**). Exiv2 can still write PNG **named place and XMP GPS**. **WebP** has no IPTC named-place category in Exiv2 (use Exif/XMP). **CRW/DCP** in Exiv2 are **GPS only**.
 5. **Video location write** is ExifTool + QuickTime-family only (`GPSCoordinates` / XMP). MKV/WebM/AVI/WAV/ASF stay **read-only** — **no location write** in either backend.

@@ -358,12 +358,11 @@ int main() {
   }
   const umm::BackendCapability* heic_exiv2 = find_backend(heic.value(), "exiv2");
   const umm::BackendCapability* heic_et = find_backend(heic.value(), "exiftool");
-  if (!heic_exiv2 || heic_exiv2->categories.exif != umm::Access::read ||
-      heic_exiv2->categories.xmp != umm::Access::read ||
-      heic_exiv2->notes.find("BMFF") == std::string::npos ||
-      heic_exiv2->notes.find("can miss embedded EXIF and XMP") ==
-          std::string::npos) {
-    return fail("HEIC Exiv2 BMFF read-only");
+  if (!heic_exiv2 || !heic_exiv2->identify_only ||
+      heic_exiv2->categories != umm::CategoryAccess{} ||
+      heic_exiv2->location != umm::LocationAccess{} ||
+      heic_exiv2->notes.find("unsupported_capability") == std::string::npos) {
+    return fail("HEIC Exiv2 conservative read containment");
   }
   if (!heic_et || heic_et->categories.exif != umm::Access::read_write ||
       heic_et->categories.xmp != umm::Access::read_write ||
@@ -380,6 +379,12 @@ int main() {
       jxl.value().preferred_backend != "exiftool" ||
       !jxl.value().sidecar_recommended) {
     return fail("HEIF/AVIF/JXL sidecar_recommended ExifTool");
+  }
+  const auto* heif_exiv2 = find_backend(heif.value(), "exiv2");
+  if (!heif_exiv2 || !heif_exiv2->identify_only ||
+      heif_exiv2->categories != umm::CategoryAccess{} ||
+      heif_exiv2->location != umm::LocationAccess{}) {
+    return fail("HEIF Exiv2 conservative read containment");
   }
   const auto by_heic = umm::capabilities(std::filesystem::path("photo.heic"));
   const auto by_heif = umm::capabilities(std::filesystem::path("photo.heif"));

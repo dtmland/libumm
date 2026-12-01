@@ -734,8 +734,8 @@ def markdown_for(
         "encodings (EXIF GPS, IPTC/XMP named place, XMP GPS, QuickTime `GPSCoordinates`, "
         "GeoTIFF). Exiv2 has **no** location on identify-only types (BMP/GIF/TGA), "
         "**no EXIF GPS on PNG**, **no IPTC named place on WebP**, and **no video location "
-        "write**. ExifTool lists **GPS** as r/w/c and writes location on many types Exiv2 "
-        "can only read (CR3, HEIC, AVIF, JXL, RAF, MOV/MP4, …). |"
+        "write**. ExifTool lists **GPS** as r/w/c and writes location on many types with "
+        "read-only or restricted Exiv2 support (CR3, HEIC, AVIF, JXL, RAF, MOV/MP4, …). |"
     )
     add("")
     add(
@@ -763,8 +763,9 @@ def markdown_for(
     add("## 1. Exiv2 supported types")
     add("")
     add(
-        "Official Exiv2 table (metadata categories per type). BMFF types (AVIF, CR3, HEIF, "
-        "HEIC) are a **build option** (`enable_bmff=1`). Naked JPEG XL *codestreams* do not "
+        "Exiv2 table with libumm safety restrictions (metadata categories per type). "
+        "BMFF types (AVIF, CR3, HEIF, HEIC) are a **build option** (`enable_bmff=1`); "
+        "libumm disables HEIC/HEIF metadata reads as described above. Naked JPEG XL *codestreams* do not "
         "contain Exif/IPTC/XMP. Other unlisted TIFF-like RAW files may still read. RAF extra "
         "internal metadata is only partially supported."
     )
@@ -1101,8 +1102,10 @@ def markdown_for(
         "place) works in **both** backends on these types."
     )
     add(
-        "2. **CR3, HEIC/HEIF, AVIF, JXL, RAF, RW2, MRW, SR2** should advertise **read via "
-        "Exiv2 (when built with BMFF) / write via ExifTool** — including **`setLocation()`**."
+        "2. **CR3, AVIF, JXL, RAF, RW2, MRW, SR2** advertise **read via Exiv2 "
+        "(with BMFF support where required) / write via ExifTool** — including "
+        "**`setLocation()`**. **HEIC/HEIF read and embedded write require ExifTool**; "
+        "libumm rejects Exiv2 reads for these types."
     )
     add("3. **PGF write** (including location) is an Exiv2-only backend capability.")
     add(

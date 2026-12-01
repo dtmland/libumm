@@ -169,6 +169,13 @@ Result<WriteReport> write(const std::filesystem::path& media,
 
 Result<WriteReport> write(const std::filesystem::path& media,
                           const Metadata& metadata, WriteOptions options) {
+  return internal::write_with_downcast_force(media, metadata, std::move(options),
+                                             false);
+}
+
+Result<WriteReport> internal::write_with_downcast_force(
+    const std::filesystem::path& media, const Metadata& metadata,
+    WriteOptions options, bool force) {
   internal::CallGuard guard(options.cancel, options.deadline);
   if (Result<void> stopped = internal::checkpoint("before_backend");
       !stopped.ok()) {
@@ -221,7 +228,8 @@ Result<WriteReport> write(const std::filesystem::path& media,
   }
   internal::merge_base_changes(
       changes, internal::downcast_write_changes(
-                   downcast_metadata, options, file_type, caps ? &*caps : nullptr));
+                   downcast_metadata, options, file_type, caps ? &*caps : nullptr,
+                   force));
   changes = filter_changes(std::move(changes), decided.formats);
   const bool mixed = decided.method == StorageDecision::Method::mixed;
   const bool sidecar_write =

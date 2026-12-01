@@ -241,6 +241,15 @@ Lens model. Intentionally non-canonical.
 |---|---|---|---|---|
 | `videoTechnical` | up | [`iptc.video.audioSampleRate`](video.md#iptc.video.audioSampleRate) | H11 — Units / encodings; 1e-5° / 0.5 m | ExifTool Track2 AudioSampleRate |
 
+<a id="ExifTool.UserData.LocationInformation"></a>
+
+## `ExifTool.UserData.LocationInformation`
+
+| Group | Direction | Canonical partner | Heuristic | Citation |
+|---|---|---|---|---|
+| `capturePosition` | up | [`iptc.video.locationShot`](video.md#iptc.video.locationShot)`[0].gpsLatitude` | H18 — Role filter: Keys location when role is 0 or absent | QuickTime UserData loci / LocationInformation; its own shooting role only, independent of Keys |
+| `capturePosition` | up | [`iptc.video.locationShot`](video.md#iptc.video.locationShot)`[0].gpsLongitude` | H18 — Role filter: Keys location when role is 0 or absent | QuickTime UserData loci / LocationInformation; its own shooting role only, independent of Keys |
+
 <a id="Png.Text.Description"></a>
 
 ## `Png.Text.Description`

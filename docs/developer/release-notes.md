@@ -24,7 +24,8 @@ source for `capturePosition`. Keys GPS is eligible only with role zero or
 absent; other or malformed roles do not imply either Location Shot or
 Location Shown. Independent stored GPS sources retain their own eligibility.
 Writes preserve role-qualified Keys locations rather than relabeling them
-as shooting coordinates.
+as shooting coordinates. Explicit forced downcasts use the same atomic write
+pipeline and still respect the destination's current Keys role.
 
 ### Session 60 — DateTime shift and offset helpers
 

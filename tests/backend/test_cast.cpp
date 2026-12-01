@@ -148,5 +148,56 @@ int main() {
   if (!find_group(up_preview.value().candidates, "capturePosition")) {
     return fail("upcast should preview capturePosition after downcast write");
   }
+  const auto canonical_base = umm::read(mp4, read_options);
+  if (!canonical_base.ok()) return fail("read canonical GPS before forced cast");
+  const auto canonical_gps = canonical_base.value().dumpValue(
+      {"QuickTime", "QuickTime.UserData.GPSCoordinates"});
+  if (!canonical_gps) return fail("canonical UserData GPS missing");
+  for (const std::string role : {"", "0", "1", "2", "99"}) {
+    const auto forced_path = copy_fixture(mp4, "cast-force-" + role + ".mp4");
+    umm::BaseChanges seed;
+    seed.upserts = {
+        {{"QuickTime", "QuickTime.Keys.location.ISO6709"}, "string", "+30+40/"},
+        {{"QuickTime", "QuickTime.UserData.GPSCoordinates"}, "string", "+10+20/"}};
+    if (!role.empty()) {
+      seed.upserts.push_back(
+          {{"QuickTime", "QuickTime.Keys.LocationRole#"}, "string", role});
+    }
+    if (!backend->writeBase(forced_path, seed).ok()) {
+      return fail("seed conflicting forced downcast destinations");
+    }
+    const auto before = umm::read(forced_path, read_options);
+    if (!before.ok()) return fail("read conflicting forced downcast destinations");
+    const auto keys_before = before.value().dumpValue(
+        {"QuickTime", "QuickTime.Keys.location.ISO6709"});
+    const auto role_before = before.value().dumpValue(
+        {"QuickTime", "QuickTime.Keys.location.role"});
+    const auto user_before = before.value().dumpValue(
+        {"QuickTime", "QuickTime.UserData.GPSCoordinates"});
+    umm::CastOptions down;
+    down.groups = {"capturePosition"};
+    down.dry_run = false;
+    const auto unforced = umm::cast(forced_path, umm::CastDirection::down, down);
+    const auto after_unforced = umm::read(forced_path, read_options);
+    if (!unforced.ok() || !after_unforced.ok() ||
+        after_unforced.value().dumpValue(
+            {"QuickTime", "QuickTime.UserData.GPSCoordinates"}) != user_before) {
+      return fail("nonforced public downcast must preserve conflicting UserData");
+    }
+    down.force = true;
+    const auto forced = umm::cast(forced_path, umm::CastDirection::down, down);
+    const auto after_forced = umm::read(forced_path, read_options);
+    const bool shooting = role.empty() || role == "0";
+    if (!forced.ok() || !after_forced.ok() ||
+        after_forced.value().dumpValue(
+            {"QuickTime", "QuickTime.UserData.GPSCoordinates"}) != canonical_gps ||
+        after_forced.value().dumpValue(
+            {"QuickTime", "QuickTime.Keys.location.ISO6709"}) !=
+            (shooting ? canonical_gps : keys_before) ||
+        after_forced.value().dumpValue(
+            {"QuickTime", "QuickTime.Keys.location.role"}) != role_before) {
+      return fail("forced public downcast must persist eligible GPS and protect Keys role");
+    }
+  }
   return 0;
 }

@@ -253,6 +253,8 @@ Result<SyncReport> synchronize(const std::filesystem::path& media,
 
 struct CastOptions {
   bool dry_run{true};
+  // Apply needs_force casts, including persisted downcasts. Never bypasses
+  // destination capability checks or nonshooting/invalid Keys role protection.
   bool force{false};
   bool include_approximate{false};
   std::vector<std::string> groups;  // empty = all groups for the direction

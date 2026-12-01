@@ -41,7 +41,14 @@ void flag_cast_sources(Metadata& metadata);
 BaseChanges downcast_write_changes(const Metadata& metadata,
                                    const WriteOptions& options,
                                    std::string_view file_type,
-                                   const Capabilities* caps);
+                                   const Capabilities* caps,
+                                   bool force = false);
+
+// Shared atomic write pipeline; only the explicit cast API authorizes forced
+// downcasts. Destination role protections are re-evaluated from live metadata.
+Result<WriteReport> write_with_downcast_force(
+    const std::filesystem::path& media, const Metadata& metadata,
+    WriteOptions options, bool force);
 
 void merge_base_changes(BaseChanges& dest, BaseChanges extra);
 

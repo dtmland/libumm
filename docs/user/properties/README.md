@@ -207,6 +207,7 @@ These base keys are not canonical properties. They appear as cast sources or as 
 - [`ExifTool.Track1.VideoFrameRate`](base-keys.md#ExifTool.Track1.VideoFrameRate)
 - [`ExifTool.Track2.AudioChannels`](base-keys.md#ExifTool.Track2.AudioChannels)
 - [`ExifTool.Track2.AudioSampleRate`](base-keys.md#ExifTool.Track2.AudioSampleRate)
+- [`ExifTool.UserData.LocationInformation`](base-keys.md#ExifTool.UserData.LocationInformation)
 - [`Png.Text.Description`](base-keys.md#Png.Text.Description)
 - [`QuickTime.AudioChannels`](base-keys.md#QuickTime.AudioChannels)
 - [`QuickTime.AudioSampleRate`](base-keys.md#QuickTime.AudioSampleRate)
