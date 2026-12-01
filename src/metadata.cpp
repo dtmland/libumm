@@ -717,6 +717,10 @@ std::optional<std::string> Metadata::dumpValue(const BaseKey& key) const {
       return entry.value;
     }
   }
+  if (key.family == "QuickTime" &&
+      key.key == "QuickTime.Keys.GPSCoordinates") {
+    return dumpValue({"QuickTime", "QuickTime.Keys.location.ISO6709"});
+  }
   return std::nullopt;
 }
 

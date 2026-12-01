@@ -65,6 +65,13 @@ and the source base key. `describe` stays opt-in and does not apply upcasts.
 `WriteOptions::downcast`: `nullopt` = library default (`capturePosition` on
 video); empty vector = none.
 
+`capturePosition` reads Keys only for absent/zero `location.role`; invalid
+qualifiers fail closed. UserData ©xyz, UserData loci (own shooting role), and
+actual EXIF GPS remain independent sources. Derived Composite GPS retains
+`ExifTool.Composite.*` identity and never supplies shooting GPS. Downcasts
+preserve nonshooting/invalid-role Keys even with force; an independent ©xyz
+destination remains eligible. Writes check the live destination role.
+
 Cast-rule sources are flagged on `dumpAll()` / `dumpUnmapped()`
 (`BaseEntry::cast_source`).
 For `regionsPeople`, embedded and sidecar regions are matched separately.

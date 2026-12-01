@@ -362,6 +362,11 @@ int main() {
           rc != 0) {
         return rc;
       }
+      // HEIC's native Exiv2 omission is checked by test_heic_exiv2_defect.
+      // The public adapter rejects this type rather than returning partial data.
+      if (std::string(test.file_type) == "HEIC") {
+        continue;
+      }
       if (const int rc =
               run_case(ledger, test, "exiftool", "exiv2", coverage, false);
           rc != 0) {

@@ -4,7 +4,8 @@ Vendored as JSON under `registry/capabilities/` so `supported-types.md` and
 the capability engine stay offline and drift-checked (decision **M2**).
 
 The upstream tables remain the source of truth for *file-type* coverage.
-libumm transcribes them; it does not define new container support.
+libumm transcribes them; it does not define new container support. Explicit
+libumm safety restrictions are recorded in the capability rows and notes.
 
 document: Exiv2 FILE TYPES table
 version: snapshot for libumm session 15 (Exiv2 pin in tools/build/backends.env)
@@ -45,10 +46,13 @@ and JXL2 samples are pinned upstream URLs in tests/corpus/manifest.json
 (decision M6). ExifTool 13.59 writes EXIF and XMP in HEIC/AVIF/CR3 but leaves
 IPTC-IIM tags unchanged, so those ExifTool capability rows list iptc as none.
 
-The Exiv2 type table is not a guarantee of every layout: on the Tier B HEIC
-after ExifTool 13.59 writes metadata, Exiv2 0.28.9 returns image dimensions
-but misses the embedded EXIF and XMP. Its `iinf` parser reads a 16-bit count
-for this version-2 box (which uses 32 bits); its `iloc` handling of 18-byte
-entries also ignores the extent offset when a base offset is present. The
-cross-backend regression remains enabled and fails until a safe upstream
-fix is available. The ExifTool backend can read the written values.
+The Exiv2 type table is not a guarantee of every layout: on the pinned Tier B
+HEIC after ExifTool 13.59 writes metadata, Exiv2 0.28.9 returns image dimensions
+but misses embedded EXIF and XMP. libumm conservatively rejects all Exiv2
+HEIC/HEIF reads with `unsupported_capability`; the capability rows therefore
+advertise recognition only and no metadata categories. This includes layouts
+Exiv2 could read: no affected-layout detector is claimed. ExifTool remains
+preferred. The focused native `test_heic_exiv2_defect` bypasses the restriction
+to detect upstream improvement; other cross-backend cases remain enabled.
+The reproduction, inspected layout comparison, and upstream references are in
+[session 77](../../docs/implementation/77-feature-request-1-verification.md#heic-containment-and-upstream-report-draft).

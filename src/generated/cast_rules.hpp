@@ -37,7 +37,7 @@ struct CastRuleDef {
 };
 
 inline constexpr std::size_t kCastGroupCount = 15;
-inline constexpr std::size_t kCastRuleCount = 74;
+inline constexpr std::size_t kCastRuleCount = 76;
 
 inline constexpr CastGroupDef kCastGroups[] = {
     {
@@ -57,8 +57,8 @@ inline constexpr CastGroupDef kCastGroups[] = {
         false,
         false,
         "C7, C19; VMH location.ISO6709; Apple UserData xyz; EXIF GPS IFD is not a video locationShot representation",
-        {"keys_iso6709", "userdata_xyz", "exif_gps", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
-        3,
+        {"keys_iso6709", "userdata_xyz", "userdata_loci", "exif_gps", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+        4,
     },
     {
         "creatorImageCreator",
@@ -306,6 +306,36 @@ inline constexpr CastRuleDef kCastRules[] = {
         "Apple QuickTime Keys location.ISO6709; H18 role 0 or absent only",
         "base_key",
         "QuickTime.Keys.location.ISO6709",
+        "",
+        -1,
+        "property_field",
+        "iptc.video.locationShot",
+        "gpsLongitude",
+        0,
+    },
+    {
+        "userdata_loci",
+        "capturePosition",
+        "up",
+        "H18",
+        "QuickTime UserData loci / LocationInformation; its own shooting role only, independent of Keys",
+        "base_key",
+        "ExifTool.UserData.LocationInformation",
+        "",
+        -1,
+        "property_field",
+        "iptc.video.locationShot",
+        "gpsLatitude",
+        0,
+    },
+    {
+        "userdata_loci_longitude",
+        "capturePosition",
+        "up",
+        "H18",
+        "QuickTime UserData loci / LocationInformation; its own shooting role only, independent of Keys",
+        "base_key",
+        "ExifTool.UserData.LocationInformation",
         "",
         -1,
         "property_field",

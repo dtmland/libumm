@@ -45,19 +45,19 @@ int main() {
       expect_key("GPS:GPSLatitude", "Exif", "Exif.GPSInfo.GPSLatitude") != 0 ||
       expect_key("GPSInfo:GPSLatitude", "Exif", "Exif.GPSInfo.GPSLatitude") !=
           0 ||
-      expect_key("Composite:GPSLatitude", "Exif", "Exif.GPSInfo.GPSLatitude") !=
+      expect_key("Composite:GPSLatitude", "ExifTool", "ExifTool.Composite.GPSLatitude") !=
           0 ||
-      expect_key("Composite:GPSLongitude", "Exif",
-                 "Exif.GPSInfo.GPSLongitude") != 0 ||
-      expect_key("Composite:GPSAltitude", "Exif", "Exif.GPSInfo.GPSAltitude") !=
+      expect_key("Composite:GPSLongitude", "ExifTool",
+                 "ExifTool.Composite.GPSLongitude") != 0 ||
+      expect_key("Composite:GPSAltitude", "ExifTool", "ExifTool.Composite.GPSAltitude") !=
           0 ||
-      expect_key("Composite:GPSLatitudeRef", "Exif",
-                 "Exif.GPSInfo.GPSLatitudeRef") != 0 ||
-      expect_key("Composite:GPSLongitudeRef", "Exif",
-                 "Exif.GPSInfo.GPSLongitudeRef") != 0 ||
-      expect_key("Composite:GPSAltitudeRef", "Exif",
-                 "Exif.GPSInfo.GPSAltitudeRef") != 0 ||
-      expect_key("Composite:GPSPosition", "Exif", "Exif.GPSInfo.GPSPosition") !=
+      expect_key("Composite:GPSLatitudeRef", "ExifTool",
+                 "ExifTool.Composite.GPSLatitudeRef") != 0 ||
+      expect_key("Composite:GPSLongitudeRef", "ExifTool",
+                 "ExifTool.Composite.GPSLongitudeRef") != 0 ||
+      expect_key("Composite:GPSAltitudeRef", "ExifTool",
+                 "ExifTool.Composite.GPSAltitudeRef") != 0 ||
+      expect_key("Composite:GPSPosition", "ExifTool", "ExifTool.Composite.GPSPosition") !=
           0 ||
       expect_key("GPS:GPS Latitude", "Exif", "Exif.GPSInfo.GPSLatitude") != 0 ||
       expect_key("GPS Info:GPS Latitude", "Exif",
@@ -93,7 +93,7 @@ int main() {
       expect_key("Keys:CreationDate", "QuickTime",
                  "QuickTime.Keys.CreationDate") != 0 ||
       expect_key("Keys:GPSCoordinates", "QuickTime",
-                 "QuickTime.Keys.GPSCoordinates") != 0 ||
+                 "QuickTime.Keys.location.ISO6709") != 0 ||
       expect_key("Keys:location.ISO6709", "QuickTime",
                  "QuickTime.Keys.location.ISO6709") != 0 ||
       expect_key("UserData:GPSCoordinates", "QuickTime",

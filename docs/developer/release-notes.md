@@ -9,6 +9,23 @@ changes from `0.2` to `0.3`, so consumers must rebuild and relink. The C++ ABI
 is not stable. Session 77 verification, including CI and the documentation
 audit, remains pending; sessions 70 and 76 are not yet verified complete.
 
+### HEIC containment and location-role correctness
+
+HEIC/HEIF metadata reads require ExifTool. The Exiv2 adapter rejects these
+reads with `unsupported_capability` rather than returning potentially
+incomplete metadata: the pinned parser can silently miss EXIF/XMP in some
+item layouts. This is a conservative type-wide restriction, not a claim
+that every HEIC file triggers the upstream defect. The default backend
+remains ExifTool. Session 77 records the focused upstream reproducer and
+the release disposition; the Exiv2 pin is unchanged.
+
+ExifTool Composite GPS retains its derived identity and is not an EXIF GPS
+source for `capturePosition`. Keys GPS is eligible only with role zero or
+absent; other or malformed roles do not imply either Location Shot or
+Location Shown. Independent stored GPS sources retain their own eligibility.
+Writes preserve role-qualified Keys locations rather than relabeling them
+as shooting coordinates.
+
 ### Session 60 — DateTime shift and offset helpers
 
 `umm::shift` and `umm::withOffset` in `include/umm/value.hpp`. Backend-free.

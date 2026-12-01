@@ -263,49 +263,49 @@
     },
     {
       "type": "HEIC",
-      "identify_only": false,
+      "identify_only": true,
       "bmff": true,
       "video": false,
       "listed": true,
       "categories": {
-        "exif": "read",
-        "iptc": "read",
-        "xmp": "read",
+        "exif": "none",
+        "iptc": "none",
+        "xmp": "none",
         "comments": "none",
         "icc": "none",
-        "thumbnail": "read"
+        "thumbnail": "none"
       },
       "location": {
-        "gps_exif": "read",
-        "named_place": "read",
-        "xmp_location": "read",
+        "gps_exif": "none",
+        "named_place": "none",
+        "xmp_location": "none",
         "container_gps": "none",
         "geotiff": "none"
       },
-      "notes": "BMFF read requires enable_bmff build; Exiv2 0.28.9 can miss embedded EXIF and XMP in ExifTool-written HEIC (iinf/iloc limitations)"
+      "notes": "BMFF recognized; libumm rejects Exiv2 HEIC/HEIF reads with unsupported_capability because some layouts silently omit EXIF/XMP. Conservative type-wide containment, not affected-layout detection; use ExifTool."
     },
     {
       "type": "HEIF",
-      "identify_only": false,
+      "identify_only": true,
       "bmff": true,
       "video": false,
       "listed": true,
       "categories": {
-        "exif": "read",
-        "iptc": "read",
-        "xmp": "read",
+        "exif": "none",
+        "iptc": "none",
+        "xmp": "none",
         "comments": "none",
         "icc": "none",
-        "thumbnail": "read"
+        "thumbnail": "none"
       },
       "location": {
-        "gps_exif": "read",
-        "named_place": "read",
-        "xmp_location": "read",
+        "gps_exif": "none",
+        "named_place": "none",
+        "xmp_location": "none",
         "container_gps": "none",
         "geotiff": "none"
       },
-      "notes": "BMFF read requires enable_bmff build"
+      "notes": "BMFF recognized; libumm rejects Exiv2 HEIC/HEIF reads with unsupported_capability because some layouts silently omit EXIF/XMP. Conservative type-wide containment, not affected-layout detection; use ExifTool."
     },
     {
       "type": "JP2",

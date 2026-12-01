@@ -15,6 +15,7 @@
 
 #include <exiv2/exiv2.hpp>
 
+#include "core/read_internal.hpp"
 #include "exiv2_shim.hpp"
 #include "umm/capabilities.hpp"
 
@@ -23,6 +24,18 @@ namespace {
 
 Error make_error(ErrorCode code, std::string message, std::string detail) {
   return Error{code, std::move(message), "exiv2", std::move(detail)};
+}
+
+bool heic_read_restricted(std::string_view type) {
+  return type == "HEIC" || type == "HEIF";
+}
+
+Error heic_read_error() {
+  return make_error(
+      ErrorCode::unsupported_capability,
+      "Exiv2 HEIC/HEIF metadata reads are disabled; use ExifTool",
+      "Conservative type-wide restriction: Exiv2 may silently omit embedded "
+      "EXIF/XMP in some BMFF item layouts; affected layouts are not detected.");
 }
 
 Error map_exiv2_error(const Exiv2::Error& error) {
@@ -474,6 +487,10 @@ class Exiv2Backend final : public Backend {
                           path_as_utf8(media));
       }
 
+      const auto caps = capabilities(media);
+      if (caps.ok() && heic_read_restricted(caps.value().file_type)) {
+        return heic_read_error();
+      }
       auto image = open_image(media);
       if (!image) {
         return make_error(ErrorCode::format_unrecognized,
@@ -498,6 +515,9 @@ class Exiv2Backend final : public Backend {
     ensure_exiv2_initialized();
     std::lock_guard lock(exiv2_call_mutex());
     try {
+      if (heic_read_restricted(sniff_type_from_bytes(bytes, file_type))) {
+        return heic_read_error();
+      }
       const auto* begin = reinterpret_cast<const Exiv2::byte*>(bytes.data());
       std::vector<Exiv2::byte> data(begin, begin + bytes.size());
       auto image = open_image_from_bytes(std::move(data), file_type == "XMP");

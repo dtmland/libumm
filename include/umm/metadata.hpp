@@ -237,6 +237,8 @@ class Metadata {
   // representation (C13). Cast sources remain here with BaseEntry::cast_source.
   const std::vector<BaseEntry>& dumpAll() const;
   const std::vector<BaseEntry>& dumpUnmapped() const;
+  // QuickTime.Keys.GPSCoordinates remains a lookup alias for the normalized
+  // QuickTime.Keys.location.ISO6709 key (dumpAll retains normalized identity).
   std::optional<std::string> dumpValue(const BaseKey& key) const;
   // Filled by umm::read from the backend BaseDocument. Not a write API.
   void assignBase(std::vector<BaseEntry> entries);

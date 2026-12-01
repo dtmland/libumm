@@ -216,6 +216,10 @@ Result<Metadata> merge(Metadata metadata, std::string_view property_id,
 // preferred/embedded_only: writable embedded categories and container GPS
 // from capabilities() (video capturePosition downcast writes Keys
 // location.ISO6709 and UserData GPSCoordinates).
+// Keys with a nonzero or invalid location.role are preserved, even on forced
+// casts; independent UserData GPSCoordinates may still be written. Upcasts
+// accept Keys role 0/absent and UserData LocationInformation (loci) shooting
+// role only; derived Composite GPS never substitutes for either source.
 // sidecar_only: XMP sidecar (media bytes unchanged).
 // sidecar_required: sidecar must be written; when embedded writes are also
 // available and sidecar is not recommended, Method::mixed writes both.

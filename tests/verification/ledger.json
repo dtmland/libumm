@@ -90,7 +90,7 @@
       "write_backend": "exiftool",
       "read_backend": "exiv2",
       "kind": "capability",
-      "reason": "Exiv2 0.28.9 misses EXIF and XMP in the ExifTool-written Tier B HEIC because of iinf/iloc item parsing limitations. The cross-backend regression remains enabled and fails; this entry does not suppress any mismatches."
+      "reason": "Exiv2 0.28.9 misses EXIF and XMP in the ExifTool-written Tier B HEIC. libumm conservatively rejects Exiv2 HEIC/HEIF reads with unsupported_capability, without detecting affected layouts. test_heic verifies public containment and default-backend embedded round trips; test_heic_exiv2_defect directly checks the exact native omission and fails on unexpected success or unrelated errors. This entry does not suppress mismatches."
     },
     {
       "id": "heic-container-tier-b",

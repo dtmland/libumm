@@ -82,3 +82,104 @@ platform. In particular:
 Release remains pending resolution or explicit disposition of these findings,
 the remaining acceptance gaps, green CI (including TSan and Tier B), and the
 [release checklist](../release-checklist.md).
+
+## HEIC containment and upstream report draft
+
+### libumm contract
+
+ExifTool remains the preferred HEIC/HEIF reader and embedded writer. Exiv2
+0.28.9 can successfully return dimensions while omitting embedded EXIF and XMP
+after an ExifTool rewrite of the pinned Tier B HEIC sample. Until a fix is
+verified, libumm rejects **all identified HEIC/HEIF Exiv2 metadata reads** with
+`unsupported_capability`, including explicit backend requests, byte buffers,
+and per-file results from `readMany`. Default reads also fail honestly if
+ExifTool is unavailable rather than returning an apparently complete Exiv2
+result. Capabilities still identify these types, but advertise no Exiv2 metadata
+categories.
+
+This is conservative type-wide containment, **not an affected-layout detector**.
+It also rejects layouts Exiv2 could read. The HEIF family is included as a
+precaution, not a claim that every HEIF file or every BMFF type reproduces the
+defect. AVIF, CR3, JXL and the rest of the cross-backend suite are unchanged.
+HEIC/HEIF preferred writes still recommend sidecars; `embedded_only` explicitly
+uses ExifTool to write the container.
+
+`tests/backend/test_heic.cpp` registers two Tier B tests:
+
+- `test_heic`: default-backend embedded EXIF/XMP write and canonical read,
+  with `merge_sidecar=false`, plus path, byte, renamed-file and batch
+  containment checks. This tests metadata, not just dimensions.
+- `test_heic_exiv2_defect`: the same verified embedded write/read followed by a
+  **direct native Exiv2 read**, bypassing the guarded adapter. Only successful
+  parsing with the expected dimensions and empty EXIF **and** XMP is accepted
+  as `EXPECTED_FAILURE`. Recovered metadata emits `UNEXPECTED_SUCCESS` and
+  fails; unrelated errors, crashes, changed dimensions and partial recovery
+  also fail. There is no generic `WILL_FAIL` inversion.
+
+The existing Tier B cross-backend test retains ExifTool HEIC round-trip and
+stability checks; only the now-rejected Exiv2 HEIC read moves to these focused
+tests. The native defect expectation must be revisited alongside containment
+when an upstream fix becomes available.
+
+### Upstream report draft (not filed)
+
+**Summary:** Exiv2 0.28.9 misses XMP added by ExifTool 13.59 to the small
+`QuickTime.heic` regression fixture. In libumm's canonical-write reproduction,
+both embedded EXIF and XMP are missed although dimensions are returned.
+
+**Input:** ExifTool 13.59's `t/images/QuickTime.heic`, downloaded by the existing
+checksummed Tier B manifest as `.cache/corpus/heic/quicktime.heic`.
+SHA-256: `4e1785e9924600d0274176f52609a2d514481877103b91c714bd2088ea803ae7`.
+It is a 623-byte parser fixture with dummy image bytes, **not a real camera
+image or a valid image-payload round-trip test**.
+
+From the repository root, using the existing acquired tools:
+
+```sh
+mkdir -p .cache/heic-report
+cp .cache/corpus/heic/quicktime.heic .cache/heic-report/rewritten.heic
+perl .cache/exiftool/src/exiftool -overwrite_original \
+  '-XMP-dc:Rights=libumm HEIC regression' .cache/heic-report/rewritten.heic
+perl .cache/exiftool/src/exiftool -v3 .cache/corpus/heic/quicktime.heic \
+  > .cache/heic-report/original-layout.txt
+perl .cache/exiftool/src/exiftool -v3 .cache/heic-report/rewritten.heic \
+  > .cache/heic-report/rewritten-layout.txt
+perl .cache/exiftool/src/exiftool -G1 -s -XMP-dc:Rights \
+  .cache/heic-report/rewritten.heic
+# With a BMFF-enabled Exiv2 0.28.9 command-line build:
+exiv2 -pa .cache/heic-report/rewritten.heic
+# Native-library reproduction plus containment/default-read checks:
+cmake --build build/default --target test_heic
+ctest --test-dir build/default --output-on-failure -R '^test_heic'
+```
+
+The XMP-only ExifTool command and verbose layout comparison were inspected
+independently of libumm's canonical write. The native regression test writes
+a larger canonical payload, so its offsets and packet size need not match
+the following **XMP-only** comparison:
+
+| Structure | Original | After the XMP-only rewrite |
+|---|---|---|
+| `iinf` | Version 2, count 2 | Version 2, count 3 |
+| Item information | IDs 20002 and 20003, `hvc1` | Same image items plus ID 20004, `mime`, empty name, content type `application/rdf+xml` |
+| `iloc` | Version 0, offset/length/base-offset sizes all 4 bytes, count 2 | Same version and field sizes, count 3 |
+| Image-item locations | Two 18-byte records; base offsets `0x243`, `0x25d`; extent offsets 0, lengths `0x12` | Rewritten locations; the image-item offsets are not asserted here |
+| Added metadata location | Absent | ID 20004, base offset 0, extent offset `0x28c`, length `0xb3c` |
+
+Pinned `src/bmffimage.cpp` reads the `iinf` item count unconditionally as
+`uint16_t`; the inspected version-2 box has a 32-bit count. The parser also
+uses fixed 16-bit item IDs in `infe` and restricted `iloc` entry strides.
+Those are source observations, not proof that each contributes to this
+particular failure. In particular, the XMP-only item above has **base offset
+zero**; it does not establish a nonzero-base/extent-offset defect.
+
+**Upstream status checked 2026-12-01:** the latest stable release found was
+v0.28.9. [Exiv2 issue #2162](https://github.com/Exiv2/exiv2/issues/2162)
+is open; its 2026-09-03 comment describes similar missing EXIF/XMP from a
+libheif-produced AVIF with Exiv2 0.28.8. Similar symptoms do not establish the
+same root cause. The inspected
+[main snapshot `95e9f03b7ffb95083900a0e19c9bfbb64d4ca29e`](https://github.com/Exiv2/exiv2/blob/95e9f03b7ffb95083900a0e19c9bfbb64d4ca29e/src/bmffimage.cpp#L320-L330)
+still reads the `iinf` count as 16 bits without branching on its version.
+Targeted searches found no recent merged fix, but this is not an exhaustive
+claim that no fix exists. No dependency pin change or external issue is
+included in this containment change.

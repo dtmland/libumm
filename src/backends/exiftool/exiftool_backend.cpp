@@ -169,6 +169,10 @@ std::string read_command_prefix() {
         command += "\n";
       }
     }
+  } else {
+    // Explicitly request the GPS IFD as well as all tags. Derived Composite
+    // values must not stand in for GPS entries suppressed as duplicates.
+    command += std::string("-all\n-") + "GPS" + ":" + "all\n";
   }
   return command;
 }

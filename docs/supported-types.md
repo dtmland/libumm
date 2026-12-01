@@ -31,8 +31,8 @@ This is the list. `umm::capabilities`, `umm::read` / `get`, and `umm::write` / `
 | CRW | .crw | yes | sidecar | direct (photo) | Exiv2 (preferred), ExifTool |
 | DCP | .dcp | yes | sidecar | direct (photo) | Exiv2 (preferred), ExifTool |
 | CR3 | .cr3 | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read, BMFF build) |
-| HEIC | .heic | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read, BMFF build) |
-| HEIF | .heif | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read, BMFF build) |
+| HEIC | .heic | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (identify only) |
+| HEIF | .heif | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (identify only) |
 | AVIF | .avif | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read, BMFF build) |
 | JXL | .jxl | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read) |
 | RAF | .raf | yes | sidecar | direct (photo) | ExifTool (preferred), Exiv2 (read) |
@@ -63,14 +63,14 @@ This is the list. `umm::capabilities`, `umm::read` / `get`, and `umm::write` / `
 
 - `direct (photo)` — the container can hold EXIF, IPTC IIM, and/or XMP representations of `iptc.photo.*`. `umm::read` / `get` reconcile those automatically. Windows XP* / UserComment (`Exif.*`), PNG text (`ExifTool.PNG.*`, `Png.Text.*`), Lightroom hierarchical keywords (`Xmp.lr.hierarchicalSubject`), and MWG / Microsoft people regions (`Xmp.mwg-rs.*`, `Xmp.MP.*`) are upcasts, not representations.
 - `direct (video)` — AVI, WAV, and ASF use `iptc.video.*` and can carry XMP representations; embedded writes are not supported.
-- `direct + cast (video)` — MP4 and MOV use `iptc.video.*`. XMP and Video Metadata Hub QuickTime keys are representations. Container GPS, movie-header dates, recording-device tags, technical facts (duration, frame size, frame rate, coding, audio, rotation), and QuickTime user-data text (`QuickTime.UserData.*`) are casts (`registry/casts/`); they are not filled unless casting is requested. Default video writes downcast `capturePosition`. Exiv2 synthetic `Xmp.video.*` and `Xmp.audio.*` keys are cast sources only and are never written.
+- `direct + cast (video)` — MP4 and MOV use `iptc.video.*`. XMP and Video Metadata Hub QuickTime keys are representations. Container GPS (including role-filtered `ExifTool.UserData.LocationInformation`), movie-header dates, recording-device tags, technical facts (duration, frame size, frame rate, coding, audio, rotation), and QuickTime user-data text (`QuickTime.UserData.*`) are casts (`registry/casts/`); they are not filled unless casting is requested. Default video writes downcast `capturePosition`. Exiv2 synthetic `Xmp.video.*` and `Xmp.audio.*` keys are cast sources only and are never written.
 - `—` — no representation family and no cast rule. Backends may still return base tags (`dumpAll()` / `dumpUnmapped()`).
 
 Photo side casts (`locationShownLegacy`, `personShown`, `creatorImageCreator`) copy between canonical properties that are already direct. They are not a separate container-coverage flag.
 
 **Tools** — backends that read or write metadata for the type. Names are the `exiv2` (libexiv2) and `exiftool` backend ids. A name with no role, or only **preferred**, can both read and write. **read** means that backend does not write. **preferred** is what `umm::read` / `umm::write` select when `backend` is empty and that backend is available; otherwise the first available backend. An explicit `backend` is a hard pin. Exiv2 video read is rudimentary and disabled in the bundled build. **BMFF build** means Exiv2 read needs `enable_bmff`.
 
-Exiv2 0.28.9 can return dimensions but miss embedded EXIF and XMP in ExifTool-written HEIC because of its BMFF item parsing. Use ExifTool when those fields must be read from this layout; a successful Exiv2 read does not prove that the metadata was recovered.
+Exiv2 0.28.9 can return dimensions but miss embedded EXIF and XMP in ExifTool-written HEIC. libumm conservatively rejects all Exiv2 HEIC/HEIF reads with `unsupported_capability`, including explicit backend requests and buffer reads. This is not detection of affected layouts and also rejects layouts Exiv2 could read. Use ExifTool; it remains preferred. Identify-only in the HEIC/HEIF rows means type recognition, not a successful metadata or dimensions read.
 
 ISO BMFF whose brand is not HEIC, HEIF, AVIF, CR3, JXL, or QuickTime is sniffed as MP4. Section 4 lists extra ExifTool containers that this table does not route.
 
@@ -133,8 +133,8 @@ Official Exiv2 table (metadata categories per type). BMFF types (AVIF, CR3, HEIF
 | EPS | - | - | Read/Write | - | - | - |
 | EXV | Read/Write | Read/Write | Read/Write | Read/Write | Read/Write | Read/Write |
 | GIF | - | - | - | - | - | - |
-| HEIC | Read | Read | Read | - | - | Read |
-| HEIF | Read | Read | Read | - | - | Read |
+| HEIC | - | - | - | - | - | - |
+| HEIF | - | - | - | - | - | - |
 | JP2 | Read/Write | Read/Write | Read/Write | - | Read/Write | Read/Write |
 | JPEG | Read/Write | Read/Write | Read/Write | Read/Write | Read/Write | Read/Write |
 | JXL | Read | Read | Read | - | - | Read |
@@ -154,7 +154,7 @@ Official Exiv2 table (metadata categories per type). BMFF types (AVIF, CR3, HEIF
 | WEBP | Read/Write | - | Read/Write | - | Read/Write | Read/Write |
 | XMP | - | - | Read/Write | - | - | - |
 
-Identify-only (no metadata categories, **no location**): **BMP**, **GIF**, **TGA**.
+Identify-only (no metadata categories, **no location**): **BMP**, **GIF**, **HEIC**, **HEIF**, **TGA**.
 
 ### Exiv2 video (rudimentary read only)
 
@@ -185,7 +185,8 @@ ExifTool covers the Exiv2 still-image/RAW types above (except **TGA**, which it 
 | EPS | XMP Read/Write only | r/w | Broader than XMP-only | Exiv2: **XMP location only** |
 | XMP sidecar | XMP Read/Write | r/w/**c** | ExifTool can create sidecars from scratch | **Both** XMP GPS + named place; ExifTool can **create** |
 | PGF | **Read/Write** | **r** | Exiv2 is stronger on write | Exiv2 **writes** location; ExifTool **read-only** |
-| AVIF, HEIC, HEIF, JXL | **Read** (BMFF build) | **r/w** | Write requires ExifTool | Exiv2 **read** location; **write via ExifTool** |
+| AVIF, JXL | **Read** (BMFF build) | **r/w** | Write requires ExifTool | Exiv2 **read** location; **write via ExifTool** |
+| HEIC, HEIF | Metadata read disabled by libumm | **r/w** | Conservative containment of incomplete Exiv2 reads; use ExifTool | **Read/write location via ExifTool** |
 | CR3 | **Read** (BMFF build) | **r/w** | Matches the concept-doc CR3 example | Exiv2 **read** location; **write via ExifTool** |
 | MRW, RAF, RW2, SR2 | **Read** | **r/w** | Write requires ExifTool | Exiv2 **read** location; **write via ExifTool** |
 | GIF | Identify only | **r/w** |  | Exiv2: **none**. ExifTool: **r/w** |
@@ -244,7 +245,8 @@ Emphasized: **whether each backend can read or write any location**, and which e
 | CRW, DCP | Read/Write | **-** | **Read/Write GPS only** | **r/w** |
 | EPS | **-** | Read/Write **XMP only** | **Read/Write** | **r/w** |
 | XMP sidecar | **-** | Read/Write **XMP only** | **Read/Write** | **r/w/c** |
-| AVIF, HEIC, HEIF, JXL, CR3 | Read (BMFF build) | Read (IPTC+XMP) | **Read only** | **r/w** — **write location via ExifTool** |
+| AVIF, JXL, CR3 | Read (BMFF build) | Read (IPTC+XMP) | **Read only** | **r/w** — **write location via ExifTool** |
+| HEIC, HEIF | **-** (read disabled) | **-** (read disabled) | **None through Exiv2** | **r/w** — **read/write location via ExifTool** |
 | MRW, RAF, RW2, SR2 | Read | Read (IPTC+XMP) | **Read only** | **r/w** — **write location via ExifTool** |
 | BMP | **-** | **-** | **None** | **r** only |
 | GIF | **-** | **-** | **None** | **r/w** — **write location via ExifTool** |

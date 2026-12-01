@@ -30,6 +30,7 @@ CAST_BASE_PREFIXES = (
     "ExifTool.Track1.",
     "ExifTool.Track2.",
     "ExifTool.Composite.",
+    "ExifTool.UserData.",
     "Xmp.video.",
     "Xmp.audio.",
     "ExifTool.PNG.",
@@ -97,11 +98,18 @@ SECTION2_GROUPS = [
         "Exiv2 **writes** location; ExifTool **read-only**",
     ),
     (
-        ["AVIF", "HEIC", "HEIF", "JXL"],
+        ["AVIF", "JXL"],
         "**Read** (BMFF build)",
         "**r/w**",
         "Write requires ExifTool",
         "Exiv2 **read** location; **write via ExifTool**",
+    ),
+    (
+        ["HEIC", "HEIF"],
+        "Metadata read disabled by libumm",
+        "**r/w**",
+        "Conservative containment of incomplete Exiv2 reads; use ExifTool",
+        "**Read/write location via ExifTool**",
     ),
     (
         ["CR3"],
@@ -205,11 +213,18 @@ SECTION3_GROUPS = [
         "**r/w/c**",
     ),
     (
-        ["AVIF", "HEIC", "HEIF", "JXL", "CR3"],
+        ["AVIF", "JXL", "CR3"],
         "Read (BMFF build)",
         "Read (IPTC+XMP)",
         "**Read only**",
         "**r/w** — **write location via ExifTool**",
+    ),
+    (
+        ["HEIC", "HEIF"],
+        "**-** (read disabled)",
+        "**-** (read disabled)",
+        "**None through Exiv2**",
+        "**r/w** — **read/write location via ExifTool**",
     ),
     (
         ["MRW", "RAF", "RW2", "SR2"],
@@ -573,7 +588,8 @@ def master_list_lines(
             "- `direct (video)` — AVI, WAV, and ASF use `iptc.video.*` and can carry "
             "XMP representations; embedded writes are not supported.",
             "- `direct + cast (video)` — MP4 and MOV use `iptc.video.*`. XMP and Video Metadata Hub "
-            "QuickTime keys are representations. Container GPS, movie-header dates, "
+            "QuickTime keys are representations. Container GPS (including role-filtered "
+            "`ExifTool.UserData.LocationInformation`), movie-header dates, "
             "recording-device tags, technical facts (duration, frame size, frame rate, "
             "coding, audio, rotation), and QuickTime user-data text (`QuickTime.UserData.*`) "
             "are casts (`registry/casts/`); they are not filled unless "
@@ -595,9 +611,12 @@ def master_list_lines(
             "`enable_bmff`.",
             "",
             "Exiv2 0.28.9 can return dimensions but miss embedded EXIF and XMP in "
-            "ExifTool-written HEIC because of its BMFF item parsing. Use ExifTool "
-            "when those fields must be read from this layout; a successful Exiv2 "
-            "read does not prove that the metadata was recovered.",
+            "ExifTool-written HEIC. libumm conservatively rejects all Exiv2 HEIC/HEIF "
+            "reads with `unsupported_capability`, including explicit backend requests "
+            "and buffer reads. This is not detection of affected layouts and also "
+            "rejects layouts Exiv2 could read. Use ExifTool; it remains preferred. "
+            "Identify-only in the HEIC/HEIF rows means type recognition, not a "
+            "successful metadata or dimensions read.",
             "",
             "ISO BMFF whose brand is not HEIC, HEIF, AVIF, CR3, JXL, or QuickTime is sniffed as "
             "MP4. Section 4 lists extra ExifTool containers that this table does not route.",

@@ -364,9 +364,25 @@ and UserData `GPSCoordinates` are **not** representations of `locationShot`
 GPS (C7); they are the `capturePosition` cast group. Upcast to fill
 `locationShot[0]` GPS; default `umm::write` on video downcasts
 `capturePosition` when `[0]` has GPS.
-Keys location is eligible only when `location.role` is zero or absent (H18).
-Current ExifTool reads can also expose derived Composite GPS as EXIF GPS; this
-may bypass the Keys role filter when the Composite is derived from Keys.
+Keys location is eligible only when `location.role` is zero or absent (H18);
+invalid, empty, nonzero, or ambiguous roles fail closed. ExifTool's
+`Keys:GPSCoordinates` is normalized to `QuickTime.Keys.location.ISO6709`;
+`dumpValue` retains the historical `QuickTime.Keys.GPSCoordinates` lookup alias.
+Source priority is Keys, UserData `GPSCoordinates` (©xyz), UserData
+`LocationInformation` (loci), then actual EXIF GPS. The loci source uses its own
+shooting role, independent of Keys; malformed or ambiguous loci fields are rejected.
+No coordinate-equality inference is used to identify a Composite source.
+Composite GPS stays under `ExifTool.Composite.*` as read-only derived
+diagnostics, never actual EXIF GPS or a capture-position source. Full and
+selective reads request actual GPS entries independently.
+
+Downcasting preserves Keys when its role is nonzero or invalid, even with
+`force`, and never changes the role. An independent UserData ©xyz write remains
+eligible. Existing differing eligible destinations require `force`; an equal
+Keys value does not suppress creation or conflict checking of UserData.
+`umm::write` checks the destination's current base metadata, not a possibly
+absent or stale payload snapshot, before applying this protection. It does not
+rewrite loci.
 
 **Write-sync:** XMP LocationCreated struct only. QuickTime GPS is written only
 by the `capturePosition` downcast.

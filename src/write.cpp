@@ -3,9 +3,11 @@
 #include "core/atomic_write.hpp"
 #include "core/call_context.hpp"
 #include "core/cast.hpp"
+#include "core/media_domain.hpp"
 #include "core/sidecar.hpp"
 #include "core/write_sync.hpp"
 
+#include <algorithm>
 #include <system_error>
 
 namespace umm {
@@ -201,9 +203,25 @@ Result<WriteReport> write(const std::filesystem::path& media,
     caps = discovered.value();
     file_type = caps->file_type;
   }
+  Metadata downcast_metadata = metadata;
+  const bool capture_downcast =
+      options.downcast
+          ? std::find(options.downcast->begin(), options.downcast->end(),
+                      "capturePosition") != options.downcast->end()
+          : internal::media_domain_from_file_type(file_type) == MediaDomain::video;
+  if (capture_downcast && metadata.get("iptc.video.locationShot") &&
+      decided.method != StorageDecision::Method::sidecar) {
+    // Payloads may be newly constructed or based on an older read. H18 must
+    // protect the destination's current Keys role, not the payload's snapshot.
+    const auto current = backend->readBase(media);
+    if (!current.ok()) {
+      return current.error();
+    }
+    downcast_metadata.assignBase(current.value().entries);
+  }
   internal::merge_base_changes(
       changes, internal::downcast_write_changes(
-                   metadata, options, file_type, caps ? &*caps : nullptr));
+                   downcast_metadata, options, file_type, caps ? &*caps : nullptr));
   changes = filter_changes(std::move(changes), decided.formats);
   const bool mixed = decided.method == StorageDecision::Method::mixed;
   const bool sidecar_write =

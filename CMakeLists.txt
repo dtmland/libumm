@@ -761,6 +761,33 @@ if(UMM_BUILD_TESTS)
     umm_apply_fixture_dir_to_test(test_cross_backend)
     umm_apply_corpus_dir_to_test(test_cross_backend)
 
+    if(UMM_CORPUS_READY AND UMM_EXIV2_ACQUIRED)
+      add_executable(test_heic tests/backend/test_heic.cpp)
+      target_link_libraries(test_heic PRIVATE umm::umm "${UMM_EXIV2_TARGET}")
+      target_include_directories(test_heic PRIVATE
+        "${CMAKE_BINARY_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/backends"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/backend")
+      umm_apply_fixture_dir(test_heic)
+      umm_apply_corpus_dir(test_heic)
+      target_compile_definitions(test_heic PRIVATE
+        "UMM_VERIFICATION_LEDGER=R\"(${UMM_VERIFICATION_LEDGER_CMAKE})\"")
+      if(UMM_EXIFTOOL_SCRIPT AND UMM_PERL_EXECUTABLE)
+        target_compile_definitions(test_heic PRIVATE
+          "UMM_TEST_EXIFTOOL_SCRIPT=R\"(${UMM_TEST_XBV_EXIFTOOL_SCRIPT})\""
+          "UMM_TEST_EXIFTOOL_PERL=R\"(${UMM_TEST_XBV_EXIFTOOL_PERL})\"")
+      endif()
+      add_test(NAME test_heic COMMAND test_heic)
+      add_test(NAME test_heic_exiv2_defect
+        COMMAND test_heic --known-exiv2-defect)
+      set_tests_properties(test_heic_exiv2_defect PROPERTIES
+        FAIL_REGULAR_EXPRESSION "UNEXPECTED_SUCCESS")
+      umm_apply_fixture_dir_to_test(test_heic)
+      umm_apply_corpus_dir_to_test(test_heic)
+      umm_apply_fixture_dir_to_test(test_heic_exiv2_defect)
+      umm_apply_corpus_dir_to_test(test_heic_exiv2_defect)
+    endif()
+
     if(UMM_CORPUS_READY)
       add_executable(test_tier_b tests/backend/test_tier_b.cpp)
       target_link_libraries(test_tier_b PRIVATE umm::umm)

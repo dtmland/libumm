@@ -407,10 +407,11 @@ int probe_backend(const std::string& backend_id) {
         heic_row->categories.xmp != umm::Access::read_write) {
       return fail("HEIC ExifTool capability data mismatch");
     }
-  } else if (heic_row->categories.exif != umm::Access::read ||
-             heic_row->categories.xmp != umm::Access::read ||
-             heic_row->notes.find("BMFF") == std::string::npos) {
-    return fail("HEIC Exiv2 BMFF read-only mismatch");
+  } else if (!heic_row->identify_only ||
+             heic_row->categories != umm::CategoryAccess{} ||
+             heic_row->location != umm::LocationAccess{} ||
+             heic_row->notes.find("unsupported_capability") == std::string::npos) {
+    return fail("HEIC Exiv2 read containment mismatch");
   }
   const auto heic_ok = backend->typeCapabilities("HEIC");
   if (!heic_ok.ok()) {

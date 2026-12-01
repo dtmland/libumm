@@ -127,15 +127,10 @@ int main() {
     umm::ReadOptions exiv2_opts;
     exiv2_opts.backend = "exiv2";
     const auto heic_exiv2 = umm::read(heic, exiv2_opts);
-    if (!heic_exiv2.ok()) {
-      std::fprintf(stderr, "HEIC Exiv2 read failed: %s (%s)\n",
-                   heic_exiv2.error().message.c_str(),
-                   heic_exiv2.error().detail.c_str());
-      return 1;
-    }
-    if (const int rc = expect_positive_pixels(heic_exiv2.value(), "HEIC Exiv2");
-        rc != 0) {
-      return rc;
+    if (heic_exiv2.ok() ||
+        heic_exiv2.error().code != umm::ErrorCode::unsupported_capability ||
+        heic_exiv2.error().backend != "exiv2") {
+      return fail("HEIC Exiv2 read must report conservative containment");
     }
   }
 

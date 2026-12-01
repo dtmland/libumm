@@ -209,7 +209,27 @@ bool parse_position(std::string_view text, GpsCoordinate& gps) {
     return true;
   }
   gps = {};
-  return parse_comma_gps(text, gps);
+  if (parse_comma_gps(text, gps)) {
+    return true;
+  }
+  // ExifTool -n ValueConv for stored QuickTime GPS is "lat lon [alt]".
+  gps = {};
+  std::istringstream input{std::string(text)};
+  if (!(input >> gps.latitude >> gps.longitude) ||
+      !std::isfinite(gps.latitude) || !std::isfinite(gps.longitude) ||
+      std::fabs(gps.latitude) > 90 || std::fabs(gps.longitude) > 180) {
+    return false;
+  }
+  input >> std::ws;
+  if (!input.eof()) {
+    double altitude = 0;
+    if (!(input >> altitude) || !std::isfinite(altitude)) {
+      return false;
+    }
+    gps.altitude_meters = altitude;
+    input >> std::ws;
+  }
+  return input.eof();
 }
 
 std::string format_iso6709(const GpsCoordinate& gps) {
@@ -453,16 +473,66 @@ std::optional<GpsCoordinate> read_exif_gps(const Metadata& metadata) {
   return gps;
 }
 
-int location_role(const Metadata& metadata) {
-  const auto* entry = find_base(metadata, "QuickTime.Keys.location.role");
-  if (!entry) {
-    return 0;
+bool keys_shooting_role(const Metadata& metadata) {
+  for (const auto& entry : metadata.dumpAll()) {
+    if (entry.key.key == "QuickTime.Keys.location.role" &&
+        trim(entry.value) != "0") {
+      return false;
+    }
   }
-  int role = 0;
-  if (!parse_i32(entry->value, role)) {
-    return 0;
+  return true;
+}
+
+std::optional<GpsCoordinate> read_loci_gps(std::string_view text) {
+  // ExifTool's loci RawConv emits these fields, including its own role,
+  // independently of Keys and of any derived Composite GPS.
+  const auto role = text.find(" Role=");
+  const auto lat = text.find(" Lat=", role);
+  const auto lon = text.find(" Lon=", lat);
+  const auto alt = text.find(" Alt=", lon);
+  const auto body = text.find(" Body=", alt);
+  if (role == std::string_view::npos || lat == std::string_view::npos ||
+      lon == std::string_view::npos || alt == std::string_view::npos ||
+      body == std::string_view::npos) {
+    return std::nullopt;
   }
-  return role;
+  for (const std::string_view marker : {" Role=", " Lat=", " Lon=", " Alt=",
+                                       " Body=", " Notes="}) {
+    const auto first = text.find(marker);
+    if (first != std::string_view::npos &&
+        text.find(marker, first + marker.size()) != std::string_view::npos) {
+      return std::nullopt;
+    }
+  }
+  const auto qualifier = text.substr(role + 6, lat - role - 6);
+  if (qualifier != "shooting" && qualifier != "0") {
+    return std::nullopt;
+  }
+  const auto notes = text.find(" Notes=", body);
+  const auto body_value = trim(text.substr(
+      body + 6, notes == std::string_view::npos ? std::string_view::npos
+                                              : notes - body - 6));
+  if (!body_value.empty() && ascii_lower(body_value) != "earth") {
+    return std::nullopt;
+  }
+  GpsCoordinate gps;
+  double altitude = 0;
+  auto number = [](std::string_view value, double& out) {
+    const std::string copy(trim(value));
+    char* end = nullptr;
+    out = std::strtod(copy.c_str(), &end);
+    return end != copy.c_str() && *end == '\0';
+  };
+  if (!number(text.substr(lat + 5, lon - lat - 5), gps.latitude) ||
+      !number(text.substr(lon + 5, alt - lon - 5), gps.longitude) ||
+      !number(text.substr(alt + 5, body - alt - 5), altitude) ||
+      !std::isfinite(gps.latitude) || !std::isfinite(gps.longitude) ||
+      !std::isfinite(altitude) || std::fabs(gps.latitude) > 90 ||
+      std::fabs(gps.longitude) > 180) {
+    return std::nullopt;
+  }
+  gps.altitude_meters = altitude;
+  return gps;
 }
 
 bool container_gps_writable(const Capabilities* caps) {
@@ -553,7 +623,6 @@ CastCandidate make_candidate(const CastGroupDef& group, CastStatus status,
 CastCandidate capture_position_up(const Metadata& metadata,
                                   const CastGroupDef& group) {
   std::vector<std::string> notes;
-  const int role = location_role(metadata);
   std::optional<GpsCoordinate> chosen;
   std::string source_id;
   std::string source_preview;
@@ -572,7 +641,7 @@ CastCandidate capture_position_up(const Metadata& metadata,
       notes.emplace_back("H17 source disagreement");
     }
   };
-  if (role == 0) {
+  if (keys_shooting_role(metadata)) {
     if (const auto* keys = find_base(metadata, "QuickTime.Keys.location.ISO6709")) {
       GpsCoordinate gps;
       if (parse_position(keys->value, gps)) {
@@ -587,6 +656,10 @@ CastCandidate capture_position_up(const Metadata& metadata,
     if (parse_position(user->value, gps)) {
       consider(user->key.key, user->value, gps);
     }
+  }
+  if (const auto* loci =
+          find_base(metadata, "ExifTool.UserData.LocationInformation")) {
+    consider(loci->key.key, loci->value, read_loci_gps(loci->value));
   }
   if (const auto exif = read_exif_gps(metadata)) {
     consider("Exif.GPSInfo.GPSLatitude", "exif-gps", exif);
@@ -636,8 +709,9 @@ CastCandidate capture_position_down(const Metadata& metadata,
                                     const CastGroupDef& group,
                                     const Capabilities* caps) {
   const auto gps = location_shot_gps(metadata);
+  const bool write_keys = keys_shooting_role(metadata);
   const auto* existing =
-      find_base(metadata, "QuickTime.Keys.location.ISO6709");
+      write_keys ? find_base(metadata, "QuickTime.Keys.location.ISO6709") : nullptr;
   const auto* existing_user =
       find_base(metadata, "QuickTime.UserData.GPSCoordinates");
   std::string target_preview;
@@ -658,24 +732,34 @@ CastCandidate capture_position_down(const Metadata& metadata,
                           "QuickTime.Keys.location.ISO6709",
                           format_iso6709(*gps), target_preview, {});
   }
-  GpsCoordinate have;
-  if (existing && parse_position(existing->value, have) &&
-      gps_equal(*gps, have)) {
-    return make_candidate(group, CastStatus::equal, "iptc.video.locationShot",
-                          "QuickTime.Keys.location.ISO6709",
-                          format_iso6709(*gps), target_preview, {});
+  std::vector<std::string> notes;
+  if (!write_keys) {
+    notes.emplace_back("H18 preserved Keys location for role != 0");
   }
-  if (existing && parse_position(existing->value, have) &&
-      !gps_equal(*gps, have)) {
-    return make_candidate(group, CastStatus::needs_force,
-                          "iptc.video.locationShot",
-                          "QuickTime.Keys.location.ISO6709",
-                          format_iso6709(*gps), target_preview,
-                          {"existing QuickTime GPS differs"});
+  bool missing = false;
+  bool differs = false;
+  std::vector<const BaseEntry*> targets{existing_user};
+  if (write_keys) {
+    targets.push_back(existing);
   }
-  return make_candidate(group, CastStatus::can_cast, "iptc.video.locationShot",
-                        "QuickTime.Keys.location.ISO6709", format_iso6709(*gps),
-                        target_preview, {});
+  for (const auto* target : targets) {
+    GpsCoordinate have;
+    if (!target) {
+      missing = true;
+    } else if (!parse_position(target->value, have) || !gps_equal(*gps, have)) {
+      differs = true;
+    }
+  }
+  if (differs) {
+    notes.emplace_back("existing QuickTime GPS differs");
+  }
+  return make_candidate(
+      group, differs ? CastStatus::needs_force
+                     : missing ? CastStatus::can_cast : CastStatus::equal,
+      "iptc.video.locationShot",
+      write_keys ? "QuickTime.Keys.location.ISO6709"
+                 : "QuickTime.UserData.GPSCoordinates",
+      format_iso6709(*gps), target_preview, std::move(notes));
 }
 
 CastCandidate date_up(const Metadata& metadata, const CastGroupDef& group,
@@ -2112,6 +2196,12 @@ void apply_capture_up(Metadata& metadata, const CastCandidate& candidate,
       return;
     }
     gps = *parsed;
+  } else if (candidate.source_id == "ExifTool.UserData.LocationInformation") {
+    const auto parsed = source ? read_loci_gps(source->value) : std::nullopt;
+    if (!parsed) {
+      return;
+    }
+    gps = *parsed;
   } else if (!source || !parse_position(source->value, gps)) {
     return;
   }
@@ -2143,8 +2233,10 @@ void apply_capture_down(const Metadata& metadata, const CastCandidate& candidate
     return;
   }
   const std::string iso = format_iso6709(*gps);
-  extra->upserts.push_back(
-      BaseEntry{{"QuickTime", "QuickTime.Keys.location.ISO6709"}, "string", iso});
+  if (keys_shooting_role(metadata)) {
+    extra->upserts.push_back(
+        BaseEntry{{"QuickTime", "QuickTime.Keys.location.ISO6709"}, "string", iso});
+  }
   extra->upserts.push_back(
       BaseEntry{{"QuickTime", "QuickTime.UserData.GPSCoordinates"}, "string", iso});
 }
@@ -2363,6 +2455,16 @@ void record_upcast_provenance(Metadata& metadata, const CastCandidate& candidate
   for (const CastRuleDef& rule : kCastRules) {
     if (rule.group != candidate.group || rule.direction != "up" ||
         rule.source_kind != "base_key") {
+      continue;
+    }
+    if (candidate.group == "capturePosition") {
+      // Rejected or lower-priority sources did not supply this GPS value.
+      // Include only the selected source and actual EXIF GPS companions.
+      if (candidate.source_id == "Exif.GPSInfo.GPSLatitude" &&
+          rule.source_key.rfind("Exif.GPSInfo.", 0) == 0 &&
+          find_base(metadata, rule.source_key)) {
+        add_key(std::string(rule.source_key));
+      }
       continue;
     }
     if (!candidate.target_id.empty() && rule.target_key != candidate.target_id) {

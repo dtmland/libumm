@@ -302,14 +302,9 @@ int check_capture_companions() {
     }
     return nullptr;
   };
-  if (!full_role.ok() || !selected_role.ok() || !find_capture(full_role.value()) ||
-      !find_capture(selected_role.value()) ||
-      *find_capture(full_role.value()) != *find_capture(selected_role.value()) ||
-      std::find(find_capture(full_role.value())->notes.begin(),
-                find_capture(full_role.value())->notes.end(),
-                "H18 skipped Keys location for role != 0") ==
-          find_capture(full_role.value())->notes.end()) {
-    return fail("selective role companion candidate differs from full");
+  if (!full_role.ok() || !selected_role.ok() || find_capture(full_role.value()) ||
+      find_capture(selected_role.value())) {
+    return fail("nonshooting Keys must not produce capture candidate");
   }
   const auto bytes = file_bytes(mov);
   const auto byte_role = umm::read(std::as_bytes(std::span(bytes)), options);
@@ -317,11 +312,9 @@ int check_capture_companions() {
   const std::vector<std::filesystem::path> paths{mov};
   const auto batch = umm::readMany(paths, options,
       [&](const auto&, umm::Result<umm::Metadata> result) {
-        batch_matches = result.ok() && find_capture(result.value()) &&
-                        *find_capture(result.value()) == *find_capture(full_role.value());
+        batch_matches = result.ok() && !find_capture(result.value());
       });
-  if (!byte_role.ok() || !find_capture(byte_role.value()) ||
-      *find_capture(byte_role.value()) != *find_capture(full_role.value()) ||
+  if (!byte_role.ok() || find_capture(byte_role.value()) ||
       !batch.ok() || !batch_matches) {
     return fail("bytes or batch role candidate differs from full");
   }
@@ -331,11 +324,10 @@ int check_capture_companions() {
   options.properties.reset();
   const auto full_upcast = umm::read(mov, options);
   if (!selected_upcast.ok() || !full_upcast.ok() ||
-      !find_capture(selected_upcast.value()) || !find_capture(full_upcast.value()) ||
-      *find_capture(selected_upcast.value()) != *find_capture(full_upcast.value()) ||
-      selected_upcast.value().get("iptc.video.locationShot") !=
-          full_upcast.value().get("iptc.video.locationShot")) {
-    return fail("selective role upcast differs from full");
+      find_capture(selected_upcast.value()) || find_capture(full_upcast.value()) ||
+      selected_upcast.value().get("iptc.video.locationShot") ||
+      full_upcast.value().get("iptc.video.locationShot")) {
+    return fail("nonshooting Keys must not upcast via Composite");
   }
   umm::BaseChanges loci;
   loci.upserts.push_back(
@@ -358,6 +350,102 @@ int check_capture_companions() {
   if (!independent_selective_shot ||
       independent_selective_shot->value != independent_shot->value) {
     return fail("selective independent loci GPS differs from full read");
+  }
+  return 0;
+}
+
+int check_location_roles() {
+  auto* backend = umm::BackendManager::instance().get("exiftool");
+  for (const std::string role : {"", "0", "1", "2", "99"}) {
+    const auto path = work_dir() / ("location-role-" + role + ".mov");
+    std::filesystem::copy_file(raw_stem("video", "minimal", ".mov"), path,
+                              std::filesystem::copy_options::overwrite_existing);
+    umm::BaseChanges seed;
+    seed.upserts.push_back(
+        {{"QuickTime", "QuickTime.Keys.location.ISO6709"}, "string", "+37-122/"});
+    if (!role.empty()) {
+      // The # suffix bypasses ExifTool PrintConv, including unknown role 99.
+      seed.upserts.push_back(
+          {{"QuickTime", "QuickTime.Keys.LocationRole#"}, "string", role});
+    }
+    if (!backend->writeBase(path, seed).ok()) {
+      return fail("seed Keys role matrix");
+    }
+    const bool shooting = role.empty() || role == "0";
+    for (const bool upcast : {false, true}) {
+      for (const bool selective : {false, true}) {
+        umm::ReadOptions options;
+        options.backend = "exiftool";
+        options.merge_sidecar = false;
+        options.report_casts = true;
+        if (upcast) options.upcast = std::vector<std::string>{"capturePosition"};
+        if (selective) {
+          options.properties = std::vector<std::string>{"iptc.video.locationShot"};
+        }
+        auto check = [&](const umm::Result<umm::Metadata>& result) {
+          if (!result.ok()) return false;
+          const auto& metadata = result.value();
+          const auto property = metadata.get("iptc.video.locationShot");
+          if (property.has_value() != (shooting && upcast)) return false;
+          bool candidate = false;
+          for (const auto& item : metadata.castCandidates()) {
+            if (item.group == "capturePosition") {
+              candidate = true;
+              if (item.source_id != "QuickTime.Keys.location.ISO6709") return false;
+            }
+          }
+          if (candidate != shooting) return false;
+          if (!selective) {
+            for (const auto& entry : metadata.dumpAll()) {
+              if (entry.key.key.rfind("Exif.GPSInfo.", 0) == 0) return false;
+            }
+            if (!metadata.dumpValue({"QuickTime", "QuickTime.Keys.GPSCoordinates"})) {
+              return false;
+            }
+          }
+          return true;
+        };
+        const auto full = umm::read(path, options);
+        const auto bytes = file_bytes(path);
+        const auto buffer = umm::read(std::as_bytes(std::span(bytes)), options);
+        bool batch_ok = false;
+        const std::vector<std::filesystem::path> paths{path};
+        const auto batch = umm::readMany(paths, options, [&](const auto&, auto result) {
+          batch_ok = check(result);
+        });
+        if (!check(full) || !check(buffer) || !batch.ok() || !batch_ok) {
+          return fail("Keys role matrix failed path/buffer/batch or selective read");
+        }
+      }
+    }
+
+    // A caller-created payload has no base snapshot: protect the live role.
+    umm::Metadata payload;
+    payload.setMediaDomain(umm::MediaDomain::video);
+    umm::Structure gps{{"gpsLatitude", umm::Value{shooting ? 37.0 : 10.0}},
+                       {"gpsLongitude", umm::Value{shooting ? -122.0 : 20.0}}};
+    (void)payload.set("iptc.video.locationShot",
+                      umm::Value{std::vector<umm::Structure>{gps}});
+    umm::WriteOptions write_options;
+    write_options.backend = "exiftool";
+    const auto written = umm::write(path, payload, write_options);
+    if (!written.ok()) return fail("write role-protected location");
+    umm::ReadOptions read_options;
+    read_options.backend = "exiftool";
+    read_options.merge_sidecar = false;
+    const auto after = umm::read(path, read_options);
+    if (!after.ok()) return fail("read role-protected location");
+    const auto keys = after.value().dumpValue(
+        {"QuickTime", "QuickTime.Keys.location.ISO6709"});
+    const auto userdata = after.value().dumpValue(
+        {"QuickTime", "QuickTime.UserData.GPSCoordinates"});
+    if (!keys || !userdata ||
+        (!shooting && *keys != "37 -122") ||
+        userdata->find(shooting ? "37" : "10") == std::string::npos ||
+        after.value().dumpValue({"QuickTime", "QuickTime.Keys.location.role"}) !=
+            (role.empty() ? std::nullopt : std::optional<std::string>{role})) {
+      return fail("write must preserve nonshooting Keys/role and allow independent xyz");
+    }
   }
   return 0;
 }
@@ -1104,6 +1192,7 @@ int main() {
   if (check_rejected() != 0 || check_iphone("exiftool") != 0 ||
       check_gopro("exiftool") != 0 || check_selective("exiftool") != 0 ||
       check_capture_companions() != 0 ||
+      check_location_roles() != 0 ||
       check_write_follows("exiftool") != 0 ||
       check_technical("exiftool") != 0 || check_exiv2_gap() != 0 ||
       check_windows_xp("exiftool") != 0 || check_windows_xp_kept("exiftool") != 0 ||
