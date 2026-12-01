@@ -121,11 +121,20 @@ stability checks; only the now-rejected Exiv2 HEIC read moves to these focused
 tests. The native defect expectation must be revisited alongside containment
 when an upstream fix becomes available.
 
+Local Linux verification on 2026-12-01: the complete Tier B-enabled build
+passed, and 56 of 57 CTests passed, including both HEIC tests. The remaining
+`test_cross_backend` failure is the unchanged CR3 preferred-sidecar case:
+the fixture's embedded XMP rating is 0, the written sidecar rating is 4, and
+the current reconciliation selects the embedded value. This mismatch is not
+suppressed or changed by HEIC containment. The offline Python contracts ran
+187 tests successfully with one skip. This is not three-OS release verification.
+
 ### Upstream report draft (not filed)
 
-**Summary:** Exiv2 0.28.9 misses XMP added by ExifTool 13.59 to the small
-`QuickTime.heic` regression fixture. In libumm's canonical-write reproduction,
-both embedded EXIF and XMP are missed although dimensions are returned.
+**Summary:** In libumm's canonical-write reproduction using ExifTool 13.59
+and the small `QuickTime.heic` regression fixture, native Exiv2 0.28.9 misses
+both embedded EXIF and XMP although dimensions are returned. The separate
+XMP-only rewrite below isolates a layout change for upstream investigation.
 
 **Input:** ExifTool 13.59's `t/images/QuickTime.heic`, downloaded by the existing
 checksummed Tier B manifest as `.cache/corpus/heic/quicktime.heic`.
@@ -154,9 +163,10 @@ ctest --test-dir build/default --output-on-failure -R '^test_heic'
 ```
 
 The XMP-only ExifTool command and verbose layout comparison were inspected
-independently of libumm's canonical write. The native regression test writes
-a larger canonical payload, so its offsets and packet size need not match
-the following **XMP-only** comparison:
+independently of libumm's canonical write. The native omission is verified by
+the native-library regression test, not a separate Exiv2 CLI run of the
+XMP-only file. That test writes a larger canonical payload, so its offsets and
+packet size need not match the following **XMP-only** comparison:
 
 | Structure | Original | After the XMP-only rewrite |
 |---|---|---|
