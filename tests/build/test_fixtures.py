@@ -144,6 +144,10 @@ IGNORE_JSON_PREFIXES = (
 )
 IGNORE_JSON_KEYS = ("ItemList:Encoder",)
 
+IGNORE_JSON_KEYS_BY_FIXTURE = {
+    "read-only/asf/sample.asf": ("ASF:FileSize",),
+}
+
 FFMPEG_MUXER_KEYS = {
     "read-only/mkv/sample.mkv": ("Matroska:Encoder", "Info:MuxingApp", "Info:WritingApp"),
     "read-only/avi/sample.avi": ("RIFF:Software",),
@@ -277,12 +281,25 @@ def comparable_metadata(record: dict, relpath: str) -> dict:
         )
         for key, value in record.items()
         if key not in IGNORE_JSON_KEYS
+        and key not in IGNORE_JSON_KEYS_BY_FIXTURE.get(relpath, ())
         and not any(key == prefix or key.startswith(prefix) for prefix in IGNORE_JSON_PREFIXES)
         and not key.startswith("File:")
     }
 
 
 class TestFixtureCorpus(unittest.TestCase):
+    def test_asf_file_size_is_not_metadata_equivalence(self) -> None:
+        committed = {"ASF:FileSize": 4301, "XMP-dc:Title": "Embedded title"}
+        regenerated = {"ASF:FileSize": 4298, "XMP-dc:Title": "Embedded title"}
+        self.assertEqual(
+            comparable_metadata(committed, "read-only/asf/sample.asf"),
+            comparable_metadata(regenerated, "read-only/asf/sample.asf"),
+        )
+        self.assertNotEqual(
+            comparable_metadata(committed, "read-only/mkv/sample.mkv"),
+            comparable_metadata(regenerated, "read-only/mkv/sample.mkv"),
+        )
+
     def test_comparison_normalizes_only_fixture_muxer_versions(self) -> None:
         for relpath, keys in FFMPEG_MUXER_KEYS.items():
             for key in keys:
