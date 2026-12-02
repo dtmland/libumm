@@ -41,11 +41,14 @@ F1–F16. C15 (prove claims per backend).
 The [request status table](../feature-request-1.md#feature-requests-for-libumm)
 maps U1–U14 to existing tests, accepted scope, or recorded gaps. It is an
 evidence inventory, not a claim that the tests were run on every backend or
-platform. In particular:
+platform. The latest local verification strengthens U1 with mixed-fixture
+concurrent reads and checked pool timeouts, U2 with camera-field assertions
+for real CR3 and RW2 samples, U9 with an enforced in-flight 500 ms cancellation
+bound, and U12 with backend candidate assertions for all five groups. Remaining
+limits include U1 process-shutdown coverage; no real-camera HEIC sample for U2;
+the U3 without-ExifTool request, which the bundled Exiv2 build does not meet;
+and the U4/U9/U10/U12/U14 gaps detailed in the table.
 
-- U1, U4, U9, U10 and U12 have incomplete original acceptance evidence as
-  detailed in that table. U2 lacks broad real HEIC/RAW field coverage; U3's
-  without-ExifTool requirement is not met by the bundled Exiv2 build.
 - U5 implements bytes, not incremental streams. U6 has per-type ExifTool
   sidecar tests, but backend and three-OS verification remains open. U13 has
   tests for MWG and Microsoft fixtures, but backend availability can skip
@@ -121,13 +124,11 @@ stability checks; only the now-rejected Exiv2 HEIC read moves to these focused
 tests. The native defect expectation must be revisited alongside containment
 when an upstream fix becomes available.
 
-Local Linux verification on 2026-12-01: the complete Tier B-enabled build
-passed, and 56 of 57 CTests passed, including both HEIC tests. The remaining
-`test_cross_backend` failure is the unchanged CR3 preferred-sidecar case:
-the fixture's embedded XMP rating is 0, the written sidecar rating is 4, and
-the current reconciliation selects the embedded value. This mismatch is not
-suppressed or changed by HEIC containment. The offline Python contracts ran
-187 tests successfully with one skip. This is not three-OS release verification.
+Local Linux verification on 2026-12-02: the complete Tier B-enabled build
+passed, all 57 CTests passed, and all 188 offline Python build-contract tests
+passed with one skip. This includes the CR3 preferred-sidecar conflict check
+and both HEIC tests. CI has not been run; these results do not establish
+three-OS verification.
 
 ### Upstream report draft (not filed)
 
