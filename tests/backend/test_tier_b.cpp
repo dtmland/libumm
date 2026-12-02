@@ -33,6 +33,36 @@ int expect_positive_pixels(const umm::Metadata& meta, const char* label) {
   return 0;
 }
 
+int expect_camera_fields(const umm::Metadata& meta, const char* label,
+                         const char* make, const char* model,
+                         const char* lens) {
+  const umm::TechnicalInfo& technical = meta.technical();
+  if (!technical.cameraMake || technical.cameraMake->value != make ||
+      technical.cameraMake->source.key != "Exif.Image.Make" ||
+      !technical.cameraModel || technical.cameraModel->value != model ||
+      technical.cameraModel->source.key != "Exif.Image.Model") {
+    std::fprintf(stderr, "%s camera make/model missing or mismatched\n", label);
+    return 1;
+  }
+  if (lens) {
+    if (!technical.lensModel || technical.lensModel->value != lens ||
+        technical.lensModel->source.key != "Exif.Photo.LensModel") {
+      std::fprintf(stderr, "%s lens missing or mismatched\n", label);
+      return 1;
+    }
+  } else if (technical.lensModel) {
+    std::fprintf(stderr, "%s invented a lens model\n", label);
+    return 1;
+  }
+  if (!technical.orientation ||
+      technical.orientation->value.exif != 1 ||
+      technical.orientation->source.key != "Exif.Image.Orientation") {
+    std::fprintf(stderr, "%s orientation missing or mismatched\n", label);
+    return 1;
+  }
+  return 0;
+}
+
 int require_file(const std::filesystem::path& path, const char* label) {
   if (!std::filesystem::is_regular_file(path)) {
     std::fprintf(stderr, "missing Tier B sample %s\n", label);
@@ -76,6 +106,7 @@ int main() {
   }
   umm::ReadOptions read_opts;
   umm::Backend* exiftool = umm::BackendManager::instance().get("exiftool");
+  umm::Backend* exiv2 = umm::BackendManager::instance().get("exiv2");
   if (exiftool && exiftool->availability().available) {
     read_opts.backend = "exiftool";
   }
@@ -85,6 +116,26 @@ int main() {
                  raw_read.error().message.c_str(),
                  raw_read.error().detail.c_str());
     return 1;
+  }
+  if (exiftool && exiftool->availability().available &&
+      expect_camera_fields(raw_read.value(), "RW2", "Panasonic", "DMC-LX3",
+                           nullptr) != 0) {
+    return 1;
+  }
+  if (exiv2 && exiv2->availability().available) {
+    umm::ReadOptions exiv2_opts;
+    exiv2_opts.backend = "exiv2";
+    const auto rw2_exiv2 = umm::read(raw, exiv2_opts);
+    if (!rw2_exiv2.ok()) {
+      std::fprintf(stderr, "RW2 Exiv2 read failed: %s (%s)\n",
+                   rw2_exiv2.error().message.c_str(),
+                   rw2_exiv2.error().detail.c_str());
+      return 1;
+    }
+    if (expect_camera_fields(rw2_exiv2.value(), "RW2 Exiv2", "Panasonic",
+                             "DMC-LX3", nullptr) != 0) {
+      return 1;
+    }
   }
 
   const auto mov = raw_corpus("video/camera.mov");
@@ -122,7 +173,6 @@ int main() {
       rc != 0) {
     return rc;
   }
-  umm::Backend* exiv2 = umm::BackendManager::instance().get("exiv2");
   if (exiv2 && exiv2->availability().available) {
     umm::ReadOptions exiv2_opts;
     exiv2_opts.backend = "exiv2";
@@ -154,6 +204,11 @@ int main() {
                  cr3_read.error().detail.c_str());
     return 1;
   }
+  if (exiftool && exiftool->availability().available &&
+      expect_camera_fields(cr3_read.value(), "CR3", "Canon", "Canon EOS R6",
+                           "RF70-200mm F2.8 L IS USM") != 0) {
+    return 1;
+  }
   if (const int rc = expect_positive_pixels(cr3_read.value(), "CR3"); rc != 0) {
     return rc;
   }
@@ -165,6 +220,11 @@ int main() {
       std::fprintf(stderr, "CR3 Exiv2 read failed: %s (%s)\n",
                    cr3_exiv2_read.error().message.c_str(),
                    cr3_exiv2_read.error().detail.c_str());
+      return 1;
+    }
+    if (expect_camera_fields(cr3_exiv2_read.value(), "CR3 Exiv2", "Canon",
+                             "Canon EOS R6", "RF70-200mm F2.8 L IS USM") !=
+        0) {
       return 1;
     }
     if (const int rc = expect_positive_pixels(cr3_exiv2_read.value(), "CR3 Exiv2");

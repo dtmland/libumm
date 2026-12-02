@@ -29,7 +29,8 @@ int main() {
       std::filesystem::temp_directory_path() / "umm-exiftool-cancel-hang.pl";
   {
     std::ofstream out(hang, std::ios::binary | std::ios::trunc);
-    out << "sleep 30;\n";
+    out << "if (grep { $_ eq '-ver' } @ARGV) { print \"13.59\\n\"; exit 0; }\n"
+           "sleep 30;\n";
     if (!out) {
       return fail("failed to write hang script");
     }
@@ -57,6 +58,7 @@ int main() {
 
   umm::CancelToken token = umm::CancelToken::create();
   umm::Error error;
+  std::chrono::steady_clock::duration read_elapsed{};
   std::thread worker([&] {
     umm::ReadOptions options;
     options.backend = "exiftool";
@@ -70,9 +72,7 @@ int main() {
       return;
     }
     error = read.error();
-    if (elapsed > std::chrono::milliseconds{500}) {
-      error.message = "cancel slower than 500 ms";
-    }
+    read_elapsed = elapsed;
   });
   const auto live_deadline =
       std::chrono::steady_clock::now() + std::chrono::seconds{2};
@@ -80,11 +80,18 @@ int main() {
          std::chrono::steady_clock::now() < live_deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds{10});
   }
+  const bool read_child_observed = backend->liveProcessCount() > 0;
   token.cancel();
   worker.join();
+  if (!read_child_observed) {
+    return fail("read child did not start before cancellation");
+  }
   if (error.code != umm::ErrorCode::cancelled) {
     std::cerr << error.message << '\n';
     return fail("in-flight read did not cancel");
+  }
+  if (read_elapsed > std::chrono::milliseconds{500}) {
+    return fail("read cancellation exceeded 500 ms");
   }
   if (backend->liveProcessCount() != 0) {
     return fail("cancelled child was not reaped");
@@ -95,11 +102,14 @@ int main() {
   headline.data = std::string{"umm"};
   (void)metadata.set("iptc.photo.headline", headline);
   umm::CancelToken write_token = umm::CancelToken::create();
+  std::chrono::steady_clock::duration write_elapsed{};
   std::thread writer([&] {
     umm::WriteOptions options;
     options.backend = "exiftool";
     options.cancel = write_token;
+    const auto started = std::chrono::steady_clock::now();
     const auto written = umm::write(media, metadata, options);
+    write_elapsed = std::chrono::steady_clock::now() - started;
     if (written.ok()) {
       error = umm::Error{umm::ErrorCode::internal, "hang write succeeded", "", ""};
       return;
@@ -112,11 +122,18 @@ int main() {
          std::chrono::steady_clock::now() < write_live) {
     std::this_thread::sleep_for(std::chrono::milliseconds{10});
   }
+  const bool write_child_observed = backend->liveProcessCount() > 0;
   write_token.cancel();
   writer.join();
+  if (!write_child_observed) {
+    return fail("write child did not start before cancellation");
+  }
   if (error.code != umm::ErrorCode::cancelled) {
     std::cerr << error.message << '\n';
     return fail("in-flight write did not cancel");
+  }
+  if (write_elapsed > std::chrono::milliseconds{500}) {
+    return fail("write cancellation exceeded 500 ms");
   }
   if (read_bytes(media) != original) {
     return fail("cancelled write changed the original file");

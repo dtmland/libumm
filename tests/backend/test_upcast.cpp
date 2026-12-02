@@ -678,14 +678,17 @@ int check_windows_xp(const char* backend) {
       title->preferred_source != "Exif.Image.XPTitle") {
     return fail("windows xp provenance");
   }
-  bool listed = false;
+  bool windows_xp_listed = false;
+  bool user_comment_listed = false;
   for (const umm::CastCandidate& candidate : read.value().castCandidates()) {
     if (candidate.group == "windowsXP") {
-      listed = true;
+      windows_xp_listed = true;
+    } else if (candidate.group == "exifUserComment") {
+      user_comment_listed = true;
     }
   }
-  if (!listed) {
-    return fail("castCandidates must list windowsXP");
+  if (!windows_xp_listed || !user_comment_listed) {
+    return fail("castCandidates must list windowsXP and exifUserComment");
   }
   return 0;
 }
@@ -747,6 +750,7 @@ int check_png_text(const char* backend) {
   const auto before = file_bytes(path);
   umm::ReadOptions options;
   options.backend = backend;
+  options.report_casts = true;
   options.upcast = std::vector<std::string>{"pngText"};
   const auto read = umm::read(path, options);
   if (!read.ok()) {
@@ -776,8 +780,18 @@ int check_png_text(const char* backend) {
              read.value().get("iptc.photo.title")) {
     return fail("exiv2 png text is description only");
   }
+  bool listed = false;
+  for (const umm::CastCandidate& candidate : read.value().castCandidates()) {
+    if (candidate.group == "pngText") {
+      listed = true;
+    }
+  }
+  if (!listed) {
+    return fail("castCandidates must list pngText");
+  }
   umm::ReadOptions unicode;
   unicode.backend = backend;
+  unicode.report_casts = true;
   unicode.upcast = std::vector<std::string>{"pngText"};
   const auto itxt = umm::read(raw_stem("png", "text-itxt", ".png"), unicode);
   if (!itxt.ok()) {
@@ -1072,6 +1086,7 @@ int check_user_data(const char* backend) {
   const auto before = file_bytes(path);
   umm::ReadOptions options;
   options.backend = backend;
+  options.report_casts = true;
   options.upcast = std::vector<std::string>{"quickTimeUserData"};
   const auto read = umm::read(path, options);
   if (!read.ok()) {
@@ -1097,6 +1112,15 @@ int check_user_data(const char* backend) {
   const auto* people = as_structs(creator);
   if (!people || people->size() != 1) {
     return fail("user data artist");
+  }
+  bool listed = false;
+  for (const umm::CastCandidate& candidate : read.value().castCandidates()) {
+    if (candidate.group == "quickTimeUserData") {
+      listed = true;
+    }
+  }
+  if (!listed) {
+    return fail("castCandidates must list quickTimeUserData");
   }
   const auto mp4 = umm::read(raw_stem("video", "user-data", ".mp4"), options);
   if (!mp4.ok() || lang_default(mp4.value().get("iptc.video.title")) != "UD title") {
