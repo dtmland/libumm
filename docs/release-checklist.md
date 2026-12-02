@@ -15,6 +15,9 @@ regardless of that confirmation; libumm's source remains Apache-2.0 only if
 S1d stands. See
 [docs/analysis/2026-09-29-stage-10-review-release-and-licensing.md](analysis/2026-09-29-stage-10-review-release-and-licensing.md)
 decision **P1**.
+The [license compatibility rationale](analysis/2026-12-02-license-compatibility-rationale.md)
+explains the Apache/GPLv3 basis and AGPL/process-boundary qualifications; it
+does not replace owner confirmation of S1d.
 
 ## 2. Version bump (session 30 / `docs/abi-policy.md`)
 
