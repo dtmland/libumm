@@ -15,6 +15,9 @@ tree, not a release claim. “Partial” includes implemented behavior whose ful
 original acceptance criterion has not been demonstrated. See the
 [decisions](analysis/2026-11-26-feature-request-1-decisions.md) for accepted
 scope and [divergence ledger](../tests/verification/ledger.json) for backend gaps.
+On 2026-12-02 the owner accepted shipping the implemented 0.3.0 scope with
+these disclosed limitations; this does not mark unproven criteria complete.
+See the [session 77 release disposition](implementation/77-feature-request-1-verification.md#release-disposition--2026-12-02).
 
 | Request | Current status and acceptance evidence |
 | --- | --- |

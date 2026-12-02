@@ -6,8 +6,17 @@ Pre-1.0 (`0.y.z`): the C++ ABI is not stable. See [docs/abi-policy.md](../abi-po
 
 Not released. The version is prepared as `0.3.0`; pre-1.0 `SOVERSION`
 changes from `0.2` to `0.3`, so consumers must rebuild and relink. The C++ ABI
-is not stable. Session 77 verification, including CI and the documentation
-audit, remains pending; sessions 70 and 76 are not yet verified complete.
+is not stable. On 2026-12-02 the owner accepted release of the implemented
+scope with the limitations in the
+[request status table](../feature-request-1.md); this is not a claim that
+every original acceptance criterion is complete. Release verification and
+its remaining gates are recorded in
+[session 77](../implementation/77-feature-request-1-verification.md#release-disposition--2026-12-02)
+and the [release checklist](../release-checklist.md).
+
+Source licensing is confirmed as Apache-2.0 (S1d, 2026-12-02); combined
+binaries containing Exiv2 are conveyed under GPL-3.0 (P1/P2), with either
+static or dynamic linkage.
 
 ### HEIC containment and location-role correctness
 

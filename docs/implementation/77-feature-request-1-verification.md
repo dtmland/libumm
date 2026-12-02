@@ -82,9 +82,22 @@ and the U4/U9/U10/U12/U14 gaps detailed in the table.
   tests; its complete prose and platform-specific deployment behavior are
   not independently established by the heading audit.
 
-Release remains pending resolution or explicit disposition of these findings,
-the remaining acceptance gaps, green CI (including TSan and Tier B), and the
-[release checklist](../release-checklist.md).
+### Release disposition — 2026-12-02
+
+The owner approved releasing the implemented 0.3.0 scope with the limitations
+disclosed in the [U1–U14 status table](../feature-request-1.md), rather than
+expanding this release to close every original acceptance gap. This includes
+the Exiv2-only video limitation, unavailable real-camera HEIC coverage,
+non-exhaustive property-access and digest verification, and the other
+explicitly recorded limitations above. These remain limitations, not claims
+of completed verification or silently waived behavior.
+
+The owner also confirmed S1d: Apache-2.0 for libumm's own source and GPL-3.0
+for combined binaries containing Exiv2; see the
+[license rationale](../analysis/2026-12-02-license-compatibility-rationale.md).
+Green CI (including TSan and Tier B), three-OS packaging verification and
+the remaining [release checklist](../release-checklist.md) gates are still
+required independently of this scope disposition.
 
 ## HEIC containment and upstream report draft
 
