@@ -1,8 +1,8 @@
 # License compatibility rationale for S1d and P1 — 2026-12-02
 
-Status: **explanatory supplement**, not a new license selection or owner
-confirmation. [S1d](2026-09-27-plan-review-and-decisions.md#finding-s1--exiftool-is-not-architecturally-symmetric-with-exiv2)
-provisionally selects Apache-2.0 for libumm's own source.
+Status: **owner-confirmed S1d clarification**, 2026-12-02.
+[S1d](2026-09-27-plan-review-and-decisions.md#finding-s1--exiftool-is-not-architecturally-symmetric-with-exiv2)
+selects Apache-2.0 for libumm's own source.
 [P1/P2](2026-09-29-stage-10-review-release-and-licensing.md#42-the-exiv2-gpl-analysis--correcting-one-assumption)
 already establish GPL-3.0 distribution of binaries containing Exiv2, whether
 statically or dynamically linked. This document explains that compatibility
@@ -103,19 +103,23 @@ Likewise, "MIT/BSD" is not a universal compatibility category: the exact
 license matters (for example, original advertising-clause BSD differs from
 two- and three-clause BSD).
 
-## Release consequences and owner confirmation
+## S1d owner confirmation and release consequences
 
-The existing release model remains unchanged:
+On 2026-12-02, the owner approved the recommendation to confirm Apache-2.0
+for libumm's own source and retain GPL-3.0 for full binary distributions:
+"I like your recommendation, please document this as the decision for S1d".
+This resolves S1d's provisional status without changing P1/P2 or relicensing
+any third-party component.
 
-- libumm's own source is provisionally Apache-2.0 under S1d.
+- libumm's own source is Apache-2.0 under S1d. The existing Apache-2.0
+  `LICENSE` text remains unchanged; `NOTICE.md` records the confirmation.
 - Full binaries containing Exiv2 are conveyed under GPL-3.0 under P1,
   regardless of static or shared linkage. Preserve the applicable notices
   and license texts, and provide Corresponding Source as specified by P1
   and the [release checklist](../release-checklist.md).
-- This compatibility analysis does **not** confirm the owner's source-license
-  choice. The owner must still confirm or replace S1d and record the outcome
-  in `LICENSE`, `NOTICE.md` and the checklist before publication, following
-  its pre-tag procedure.
+- S1d's owner-confirmation release gate is settled. Version, CI, artifact,
+  publication and post-release verification gates remain independent and
+  must still follow the checklist.
 
 The license text, not this summary, controls. GPLv3 is also available
 locally in [`licenses/GPL-3.0.txt`](../../licenses/GPL-3.0.txt).

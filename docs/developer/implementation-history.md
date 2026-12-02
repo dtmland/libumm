@@ -10,8 +10,10 @@ decision IDs remain in the dated records under
 
 These rules were applied throughout and still govern changes:
 
-- **License:** Apache-2.0 for libumm source (S1d, provisional). Distributing binaries that
-  contain the statically linked Exiv2 backend is GPL-3.0-governed (P1, P2).
+- **License:** Apache-2.0 for libumm source (S1d, owner-confirmed 2026-12-02).
+  Distributing combined binaries containing Exiv2 is GPL-3.0-governed with either
+  static or dynamic linkage (P1, P2); see the
+  [compatibility rationale](../analysis/2026-12-02-license-compatibility-rationale.md).
 - **Error model:** no exceptions across the public API; `umm::Result<T>` everywhere (M1).
 - **Backends optional at runtime, both required in CI** (S1b). ExifTool is an out-of-process
   `-stay_open` JSON adapter (S1a), located at runtime and never bundled (S1c). Discovery order:

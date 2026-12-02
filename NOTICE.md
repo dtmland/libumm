@@ -3,8 +3,10 @@
 libumm
 Copyright 2026 dtmland
 
-This product is licensed under the Apache License, Version 2.0 (decision **S1d**,
-provisional until owner confirmation before the first release). See `LICENSE`.
+libumm's own source is licensed under the Apache License, Version 2.0
+(decision **S1d**, confirmed by the owner on 2026-12-02). See `LICENSE`.
+Combined binaries containing Exiv2 are conveyed under GPL-3.0 as described
+below; the source-license confirmation does not change those obligations.
 
 ## Third-party engines
 

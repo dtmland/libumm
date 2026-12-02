@@ -114,8 +114,9 @@ Open decisions — **resolved** in the [analysis document](2026-09-27-plan-revie
 - Windows Perl: **pinned Strawberry Perl provisioning step**, covered by build contracts (M4b).
 - Downstream ExifTool/Perl acquisition: libumm **locates, never bundles** ExifTool (S1c);
   discovery order explicit path → `UMM_EXIFTOOL` env var → PATH.
-- License: **Apache-2.0** (provisional, S1d); `NOTICE.md` documents the Exiv2 GPL static-link
-  implication and the out-of-process-only ExifTool rule.
+- License: **Apache-2.0** (S1d, owner-confirmed 2026-12-02); `NOTICE.md` documents
+  GPL-3.0 for combined binaries containing Exiv2 with either static or dynamic
+  linkage, and the out-of-process-only ExifTool rule.
 
 Still open (lock during the relevant implementation session): exact minimum compiler versions
 (MSVC, Apple Clang, GCC/Clang) beside runner images.

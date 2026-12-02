@@ -72,8 +72,8 @@ Binary artifacts that include the Exiv2 backend are conveyed under **GPL-3.0**.
 libumm's own source remains **Apache-2.0** (available in the source archive and
 the git repository). Dynamic/shared linkage does not change that analysis.
 
-Project source licensing (decision **S1d**, Apache-2.0) is still provisional
-until owner confirmation; see `docs/release-checklist.md`.
+Project source licensing (decision **S1d**, Apache-2.0) was confirmed by the
+owner on 2026-12-02; see `docs/release-checklist.md`.
 
 ExifTool is located at runtime and is **never bundled** (decisions S1a, S1c).
 Use `tools/get-exiftool/` in the binary archive to acquire the pinned ExifTool.

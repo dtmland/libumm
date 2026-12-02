@@ -42,7 +42,7 @@ Documentation is organized by audience.
   [build plan](analysis/build-plan.md).
 - [License compatibility rationale](analysis/2026-12-02-license-compatibility-rationale.md)
   — supplement to S1d/P1/P2 covering Apache-2.0, GPL versions, AGPLv3 and process
-  boundaries; does not finalize the provisional license choice.
+  boundaries, with the owner's 2026-12-02 confirmation of S1d.
 - [Canonical properties and location review](analysis/2026-10-03-canonical-properties-and-location-review.md)
   — C1–C6 on what "canonical" means, the "most common properties" list, `umm::read`
   coverage, and GPS in IPTC Location structures, with the review outcome (analysis only).

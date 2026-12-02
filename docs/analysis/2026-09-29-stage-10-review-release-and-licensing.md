@@ -76,8 +76,8 @@ the only copyleft component in the binary, and ExifTool never enters the binary.
 
 The [2026-12-02 compatibility rationale](2026-12-02-license-compatibility-rationale.md)
 supplements S1d/P1/P2 with primary sources, GPLv3/AGPLv3 section 13 implications,
-and qualifications on process separation; it does not change these decisions
-or confirm the owner's source-license choice.
+and qualifications on process separation. It records the owner's confirmation
+of S1d on 2026-12-02 without changing P1/P2.
 
 Exiv2 0.28.x is **GPL-2.0-or-later** (earlier versions too; a commercial license was historically
 offered by the original author but is not a current option to rely on). Two consequences matter:

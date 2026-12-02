@@ -5,19 +5,19 @@ Use this before tagging a libumm release. The tag-triggered workflow is
 
 ## 1. Owner license confirmation (S1d)
 
-Decision **S1d** chose Apache-2.0 for libumm's own source **provisionally**.
-That choice must be confirmed (or replaced) by the owner **at or before the
-first release**. Do not publish a non-draft GitHub release until this is
-resolved in `LICENSE`, `NOTICE.md`, and this paragraph.
+Decision **S1d** is **confirmed by the owner on 2026-12-02**: libumm's own
+source is Apache-2.0, and combined binaries containing Exiv2 are conveyed
+under GPL-3.0 (P1/P2). The existing Apache-2.0 `LICENSE` remains unchanged;
+`NOTICE.md` records the confirmation. The owner-confirmation gate is settled.
 
 Binary artifacts that include the Exiv2 backend are conveyed under **GPL-3.0**
-regardless of that confirmation; libumm's source remains Apache-2.0 only if
-S1d stands. See
+with either static or dynamic linkage; libumm's own source remains
+Apache-2.0. See
 [docs/analysis/2026-09-29-stage-10-review-release-and-licensing.md](analysis/2026-09-29-stage-10-review-release-and-licensing.md)
 decision **P1**.
 The [license compatibility rationale](analysis/2026-12-02-license-compatibility-rationale.md)
-explains the Apache/GPLv3 basis and AGPL/process-boundary qualifications; it
-does not replace owner confirmation of S1d.
+records the owner's S1d confirmation and explains the Apache/GPLv3 basis
+and AGPL/process-boundary qualifications.
 
 ## 2. Version bump (session 30 / `docs/abi-policy.md`)
 
