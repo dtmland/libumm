@@ -145,7 +145,7 @@ IGNORE_JSON_PREFIXES = (
 IGNORE_JSON_KEYS = ("ItemList:Encoder",)
 
 IGNORE_JSON_KEYS_BY_FIXTURE = {
-    "read-only/asf/sample.asf": ("ASF:FileSize",),
+    "read-only/asf/sample.asf": ("ASF:FileLength",),
 }
 
 FFMPEG_MUXER_KEYS = {
@@ -288,12 +288,19 @@ def comparable_metadata(record: dict, relpath: str) -> dict:
 
 
 class TestFixtureCorpus(unittest.TestCase):
-    def test_asf_file_size_is_not_metadata_equivalence(self) -> None:
-        committed = {"ASF:FileSize": 4301, "XMP-dc:Title": "Embedded title"}
-        regenerated = {"ASF:FileSize": 4298, "XMP-dc:Title": "Embedded title"}
+    def test_asf_file_length_is_not_metadata_equivalence(self) -> None:
+        committed = {"ASF:FileLength": 4301, "XMP-dc:Title": "Embedded title"}
+        regenerated = {"ASF:FileLength": 4298, "XMP-dc:Title": "Embedded title"}
         self.assertEqual(
             comparable_metadata(committed, "read-only/asf/sample.asf"),
             comparable_metadata(regenerated, "read-only/asf/sample.asf"),
+        )
+        self.assertNotEqual(
+            comparable_metadata(committed, "read-only/asf/sample.asf"),
+            comparable_metadata(
+                {"ASF:FileLength": 4298, "XMP-dc:Title": "Changed"},
+                "read-only/asf/sample.asf",
+            ),
         )
         self.assertNotEqual(
             comparable_metadata(committed, "read-only/mkv/sample.mkv"),
