@@ -3,6 +3,36 @@
 Use this before tagging a libumm release. The tag-triggered workflow is
 `.github/workflows/release.yml` (session 34, decision **P1**).
 
+## 0.3.0 preparation evidence — 2026-12-02
+
+The release candidate at `1e20a3a3594ee2b77cbebb23a9aad6612e72644d` passed
+the following checks; subsequent preparation changes are documentation-only:
+
+- S1d is owner-confirmed as recorded below. Header macros, CMake and runtime
+  version agree on `0.3.0`; pre-1.0 `SOVERSION` is `0.3`.
+- [CI with Tier B enabled](https://github.com/dtmland/libumm/actions/runs/46917741414)
+  passed all six jobs: the three-OS default matrix, TSan, shared Exiv2 and
+  Tier B. Default jobs passed all 54 CTests; Tier B passed all 57.
+- [Release dry-run](https://github.com/dtmland/libumm/actions/runs/46917163890/attempts/2)
+  passed the static three-OS builds, corresponding-source job and checksum
+  assembly. The initial Windows attempt failed after a Chocolatey HTTP 503
+  left ffmpeg unavailable; retry succeeded without changing dependency pins.
+- The downloaded `release-dist` contains all seven required archives plus
+  `SHA256SUMS`. `sha256sum -c SHA256SUMS` passed for every archive. All three
+  binary archives were inspected for headers, static library, CMake package,
+  notices, license texts, acquisition helpers and documentation. Corresponding
+  source hashes match the manifest; contract tests establish that the manifest
+  and third-party notices match the pins. The source archive and generated
+  release notes were also checked, including the confirmed S1d statement.
+- The owner accepted the implemented scope with disclosed limitations; see
+  [session 77](implementation/77-feature-request-1-verification.md#release-disposition--2026-12-02).
+
+**Handoff:** merge the preparation PR into `main` and wait for CI on that
+merged commit to pass **before** creating and pushing `v0.3.0`. No tag or
+GitHub release is created by this preparation. The tag workflow will build
+fresh assets; verify those actual draft assets again under sections 4–5
+before publishing, then perform section 6's audit within a day.
+
 ## 1. Owner license confirmation (S1d)
 
 Decision **S1d** is **confirmed by the owner on 2026-12-02**: libumm's own

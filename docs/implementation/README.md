@@ -78,20 +78,21 @@ sessions 60–77 target v0.3.0, which is not yet released.
 | [67](67-legacy-text-casts.md) | Legacy EXIF text casts | U12 | 63 | done |
 | [68](68-container-text-casts.md) | Container text casts | U12 | 63 (after 67) | done |
 | [69](69-hierarchical-keywords.md) | Hierarchical keywords and legacy write-sync policy | U12 | 67, 68 | done |
-| [70](70-people-regions.md) | People regions read cast and guidance | U13 | 63 | implemented; verification pending |
+| [70](70-people-regions.md) | People regions read cast and guidance | U13 | 63 | implemented scope verified on three OSes; see session 77 |
 | [71](71-durable-writes.md) | Durable write option | U11 | — | done |
 | [72](72-application-packaging-guide.md) | Application packaging and ExifTool guide | U7 | 52, 54 | done |
 | [73](73-payload-digest.md) | Payload digest (ExifTool `ImageDataHash`-compatible) | U14 | — | done |
 | [74](74-metadata-diff.md) | Metadata diff and file comparison | U14 (F16) | 73 | done |
 | [75](75-read-from-bytes.md) | Read from bytes | U5 | 52 | done |
-| [76](76-more-type-mappings.md) | Read mappings and sidecars for BMP, MKV, AVI, WAV, ASF | U6 | 64 | implemented; verification pending |
-| [77](77-feature-request-1-verification.md) | v0.3.0 verification, doc audit, release | all | 60–76 | in progress; release gates pending |
+| [76](76-more-type-mappings.md) | Read mappings and sidecars for BMP, MKV, AVI, WAV, ASF | U6 | 64 | implemented scope verified on three OSes; see session 77 |
+| [77](77-feature-request-1-verification.md) | v0.3.0 verification, doc audit, release | all | 60–76 | candidate verified; scope limitations accepted; merge/tag/publication pending |
 
-Session 77 still needs the full acceptance and documentation audit, backend and
-three-OS verification for U6 and U13, and green CI including TSan and Tier B.
-See [feature request status](../feature-request-1.md) for other acceptance gaps
-and the [release checklist](../release-checklist.md) for release and artifact
-gates.
+Session 77 records green three-OS CI, TSan, Tier B and release dry-run evidence,
+including U6/U13 verification for the implemented scope. The owner accepted
+the disclosed remaining acceptance and audit limitations on 2026-12-02; they
+are not claims of exhaustive verification. See
+[feature request status](../feature-request-1.md) for those gaps and the
+[release checklist](../release-checklist.md) for merge, tag and publication gates.
 
 ## Standing constraints (inherited from sessions 01–35)
 
