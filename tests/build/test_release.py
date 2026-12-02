@@ -173,6 +173,8 @@ class TestReleaseTools(unittest.TestCase):
         self.assertIn("GPL-3.0", text)
         self.assertIn("Apache-2.0", text)
         self.assertIn("S1d", text)
+        self.assertIn("confirmed by the\nowner on 2026-12-02", text)
+        self.assertNotIn("provisional", text.lower())
         self.assertIn("never bundled", text)
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
         pins = {

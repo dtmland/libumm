@@ -50,9 +50,9 @@ the U3 without-ExifTool request, which the bundled Exiv2 build does not meet;
 and the U4/U9/U10/U12/U14 gaps detailed in the table.
 
 - U5 implements bytes, not incremental streams. U6 has per-type ExifTool
-  sidecar tests, but backend and three-OS verification remains open. U13 has
-  tests for MWG and Microsoft fixtures, but backend availability can skip
-  them; both-backend and release-matrix verification remains open.
+  sidecar tests. U13 has MWG and Microsoft fixture tests for both backends.
+  Their three-OS release verification is recorded below; tests outside
+  required-backend CI can still omit coverage if a backend is unavailable.
 - U14 tests representative payloads and writes, not all write operations or
   every type's changed samples. A truncated JPEG scan may still produce a
   digest; malformed-file detection is not exhaustive.
@@ -82,9 +82,44 @@ and the U4/U9/U10/U12/U14 gaps detailed in the table.
   tests; its complete prose and platform-specific deployment behavior are
   not independently established by the heading audit.
 
-Release remains pending resolution or explicit disposition of these findings,
-the remaining acceptance gaps, green CI (including TSan and Tier B), and the
-[release checklist](../release-checklist.md).
+### Release disposition — 2026-12-02
+
+The owner approved releasing the implemented 0.3.0 scope with the limitations
+disclosed in the [U1–U14 status table](../feature-request-1.md), rather than
+expanding this release to close every original acceptance gap. This includes
+the Exiv2-only video limitation, unavailable real-camera HEIC coverage,
+non-exhaustive property-access and digest verification, and the other
+explicitly recorded limitations above. These remain limitations, not claims
+of completed verification or silently waived behavior.
+
+The owner also confirmed S1d: Apache-2.0 for libumm's own source and GPL-3.0
+for combined binaries containing Exiv2; see the
+[license rationale](../analysis/2026-12-02-license-compatibility-rationale.md).
+CI (including TSan and Tier B) and three-OS packaging verification passed
+on the prepared candidate, as recorded below. Merge-to-main CI, tagging,
+draft verification, publication and the post-release audit remain separate
+[release checklist](../release-checklist.md) gates.
+
+### Release verification evidence — 2026-12-02
+
+Candidate `1e20a3a3594ee2b77cbebb23a9aad6612e72644d` passed
+[CI with Tier B enabled](https://github.com/dtmland/libumm/actions/runs/46917741414):
+54 CTests on each default OS, 54 under TSan, 54 with shared Exiv2, and 57
+in the Tier B job. The three-OS jobs acquired both required backends.
+`test_upcast` passed, exercising both people-region fixtures through
+ExifTool and Exiv2; `test_sidecar` passed, exercising BMP/MKV/AVI/WAV/ASF
+read/sidecar-edit/rejected-embedded-write behavior through ExifTool.
+`test_track_match` passed on all three OSes. Tier B passed `test_heic`,
+`test_heic_exiv2_defect` and `test_tier_b`.
+
+The [release dry-run, attempt 2](https://github.com/dtmland/libumm/actions/runs/46917163890/attempts/2)
+also passed. Its seven archives, checksums, required binary-package contents,
+corresponding-source pins and generated licensing notes were inspected;
+details and the initial transient Windows provisioning failure are recorded
+in the checklist. Subsequent changes record scope and evidence in documentation
+only. This evidence closes the session 70/76 release-matrix verification
+items for the implemented scope; it does not prove every original U1–U14
+criterion or remove the accepted limitations.
 
 ## HEIC containment and upstream report draft
 
@@ -124,11 +159,11 @@ stability checks; only the now-rejected Exiv2 HEIC read moves to these focused
 tests. The native defect expectation must be revisited alongside containment
 when an upstream fix becomes available.
 
-Local Linux verification on 2026-12-02: the complete Tier B-enabled build
+Earlier local Linux verification on 2026-12-02: the complete Tier B-enabled build
 passed, all 57 CTests passed, and all 188 offline Python build-contract tests
 passed with one skip. This includes the CR3 preferred-sidecar conflict check
-and both HEIC tests. CI has not been run; these results do not establish
-three-OS verification.
+and both HEIC tests. Those local results alone did not establish three-OS
+verification; subsequent CI evidence is recorded above.
 
 ### Upstream report draft (not filed)
 

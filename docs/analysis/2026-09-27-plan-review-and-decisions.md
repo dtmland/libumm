@@ -56,11 +56,15 @@ process model, performance profile, deployment burden, and licensing.
   system-native POSIX `sh` + PowerShell scripts (not Python). S1c itself is unchanged.
 - **S1d — Project licensing.
   Decision: choice 2 of [1. MIT | 2. Apache-2.0 | 3. LGPL-2.1+ | 4. GPL-3.0].**
-  Apache-2.0 is chosen (provisionally, pending owner confirmation before the first code release)
+  Apache-2.0 is chosen (confirmed by the owner on 2026-12-02)
   for its patent grant and broad consumer compatibility. It is compatible with linking Exiv2
-  (GPL-2.0+ — note: this makes the *combined distributed work* effectively GPL-governed when the
-  Exiv2 backend is statically distributed; document this in a NOTICE/licensing doc) and with
+  (GPL-2.0-or-later, using its GPLv3 option: P1/P2 establish GPL-3.0 terms for the
+  *combined distributed work* with either static or dynamic linkage) and with
   invoking ExifTool **out-of-process only** (no bundling of ExifTool in libumm releases).
+  See the [license compatibility rationale](2026-12-02-license-compatibility-rationale.md)
+  for the Apache/GPL version distinction, GPLv3/AGPLv3 section 13 permission,
+  and limits of process separation, including the owner's confirmation of Apache-2.0
+  for libumm's own source and GPL-3.0 for combined binaries containing Exiv2.
 
 ### Finding S2 — Phase ordering: standards registry after Phase 1 guarantees rework
 
@@ -186,7 +190,7 @@ shape; implementation sessions may amend them (header first, then code).
 | S1a | ExifTool adapter: out-of-process, `-stay_open`, JSON | YES |
 | S1b | Backends optional at runtime; both required in CI | YES |
 | S1c | Consumer ExifTool acquisition | Locate, don't bundle (choice 2); later P3/P9 helper |
-| S1d | License | Apache-2.0, provisional (choice 2) |
+| S1d | License | Apache-2.0 (choice 2), owner-confirmed 2026-12-02; Exiv2-containing combined binaries GPL-3.0 (P1) |
 | S2 | Registry before read/write implementation | YES (phases swapped) |
 | S3 | Phase 1 scope | JPEG + XMP sidecar only (choice 2) |
 | S4a | Reconciliation policy is a Phase 1 deliverable | YES |

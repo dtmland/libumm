@@ -117,8 +117,9 @@ Show that reason in the UI instead of a generic failure.
 
 ## Licensing when redistributing
 
-libumm source is Apache-2.0 (provisional). Binaries that contain the statically linked Exiv2
-backend are conveyed under **GPL-3.0**: ship `THIRD-PARTY-NOTICES.md`, the vendored license
+libumm source is Apache-2.0 (S1d, owner-confirmed 2026-12-02). Combined binaries
+containing Exiv2, whether statically or dynamically linked, are conveyed under
+**GPL-3.0**: ship `THIRD-PARTY-NOTICES.md`, the vendored license
 texts in `licenses/`, and corresponding source per
 [docs/release-checklist.md](../release-checklist.md). ExifTool is never redistributed by
 libumm, so its Artistic/GPL dual license does not enter the analysis.

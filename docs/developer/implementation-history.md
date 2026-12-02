@@ -10,8 +10,10 @@ decision IDs remain in the dated records under
 
 These rules were applied throughout and still govern changes:
 
-- **License:** Apache-2.0 for libumm source (S1d, provisional). Distributing binaries that
-  contain the statically linked Exiv2 backend is GPL-3.0-governed (P1, P2).
+- **License:** Apache-2.0 for libumm source (S1d, owner-confirmed 2026-12-02).
+  Distributing combined binaries containing Exiv2 is GPL-3.0-governed with either
+  static or dynamic linkage (P1, P2); see the
+  [compatibility rationale](../analysis/2026-12-02-license-compatibility-rationale.md).
 - **Error model:** no exceptions across the public API; `umm::Result<T>` everywhere (M1).
 - **Backends optional at runtime, both required in CI** (S1b). ExifTool is an out-of-process
   `-stay_open` JSON adapter (S1a), located at runtime and never bundled (S1c). Discovery order:
@@ -58,7 +60,7 @@ These rules were applied throughout and still govern changes:
 | **13 — Cross-media accessors (Phase 2)** | 36–42 | `MediaDomain` on `Metadata`; generated photo↔video accessor map; table-driven video reconcile/write-sync; Tier 1–3 convenience accessors; catalog contract + JPEG/MP4/MOV matrix. `objectShown` stays deferred (title↔name only). |
 | **14 — Canonical model and casting** | 43–51 | Base-metadata terminology and dump views (C13, C18); full registry-id read; Location structs and GPS as Location GPS; cast engine and first rule set; `umm::describe`; generated property reference; C19 real-device layout fixtures and backend verification matrix (C15). |
 | **15 — Concurrency, cancellation, property access** | 52–59 | Thread-safety contract (F1); ExifTool process pool and serialized Exiv2 (F2); `CancelToken` and deadlines (F3–F4); `propertyAccess` reason codes (F5). v0.2.0. |
-| **16 — Read and comparison enhancements** | 60–77, verification in progress | DateTime helpers; selective and batched reads; opt-in read-time upcasts; video and technical views; legacy text and hierarchical keyword casts; people-region names; durable writes; packaging guidance; payload digest, metadata diff and file comparison; buffer reads; additional type routing and sidecars. Sessions 70 and 76 have implementation and tests but remain pending backend and cross-platform verification. Session 77 has prepared the 0.3.0 version; release verification, CI and release remain pending. |
+| **16 — Read and comparison enhancements** | 60–77, release preparation verified | DateTime helpers; selective and batched reads; opt-in read-time upcasts; video and technical views; legacy text and hierarchical keyword casts; people-region names; durable writes; packaging guidance; payload digest, metadata diff and file comparison; buffer reads; additional type routing and sidecars. Session 77 records three-OS verification for sessions 70/76, green CI including TSan and Tier B, and verified 0.3.0 dry-run artifacts. The owner accepted the disclosed remaining limitations on 2026-12-02. Merge-to-main CI, tag and publication remain pending. |
 
 ## Conventions worth keeping
 

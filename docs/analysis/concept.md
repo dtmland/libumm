@@ -6,7 +6,7 @@
 > Key applied decisions: the standards registry is built **before** photo read/write (S2); the
 > first read/write scope is **JPEG + XMP sidecar only** (S3); reconciliation is a first-phase
 > deliverable (S4a); the ExifTool backend is a defined out-of-process adapter and backends are
-> optional at runtime (S1); license is Apache-2.0, provisional (S1d); the public API is
+> optional at runtime (S1); source license is Apache-2.0, owner-confirmed 2026-12-02 (S1d); the public API is
 > exception-free `Result`-based C++20 (M1). Session-sized execution plan:
 > [docs/implementation/00-overview.md](../developer/implementation-history.md).
 
@@ -545,9 +545,10 @@ draft), but the following is binding (analysis findings S1a–S1d):
   failure. CI still requires both backends on every platform.
 - **ExifTool is located, never bundled.** Discovery order: explicit configuration →
   `UMM_EXIFTOOL` environment variable → PATH. Bundling is precluded by licensing (below).
-- **Licensing:** libumm is **Apache-2.0** (provisional, owner confirmation before first release).
-  Exiv2 is GPL-2.0+ — distributing libumm with the Exiv2 backend statically linked makes the
-  combined work GPL-governed (documented in NOTICE). ExifTool (Artistic/GPL) is only ever invoked
+- **Licensing:** libumm's own source is **Apache-2.0** (S1d, owner-confirmed 2026-12-02).
+  Exiv2 is GPL-2.0-or-later; its GPLv3 option permits combined binaries containing libumm
+  and Exiv2 to be conveyed under GPL-3.0, with either static or dynamic linkage
+  (P1/P2, documented in NOTICE). ExifTool (Artistic/GPL) is only ever invoked
   as an external process and never redistributed by libumm.
 
 The full tables (Exiv2 first, then ExifTool deltas without repeating shared types) live in [supported-types.md](../supported-types.md). **Location metadata** (EXIF GPS, IPTC/XMP named place, QuickTime `GPSCoordinates`, GeoTIFF) is called out there per backend and per type: a container can be “supported” and still lack location **read** or **write**, or only support one encoding. That document is also why `capabilities(media)` in the next section must be per-backend and per-metadata-category, not a static extension list.
