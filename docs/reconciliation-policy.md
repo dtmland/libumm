@@ -69,10 +69,11 @@ Same-tier means the same metadata family after mapping (XMP vs XMP, IIM vs IIM,
 EXIF vs EXIF). Two unequal XMP encodings of one property are `conflict`.
 Cross-family disagreement is `reconciled` using the precedence row.
 
-A representation always wins over a read-time upcast. `ReadOptions::upcast`
-fills an empty canonical target from a named up group in memory only. It does
-not replace a value that reconcile already produced, and it does not write the
-file.
+Replacement read-time upcasts do not overwrite a canonical value produced by
+reconcile. `hierarchicalKeywords` and `regionsPeople` instead union missing
+keywords or names into their respective existing canonical lists, retaining
+existing values. `ReadOptions::upcast` applies named groups in memory only; it
+does not write the file.
 
 ## Phase 1 properties
 
@@ -290,11 +291,19 @@ up-cast.
   `iptc.photo.keywords` — existing keywords keep their order, missing leaves are
   appended, and duplicates are dropped. Up only; one-way.
 
-## Video (MP4/MOV)
+## Video (MP4/MOV/AVI/MKV/WAV/ASF)
 
-Sniffed file types `MP4` and `MOV` select the `iptc.video.*` domain instead of
-`iptc.photo.*`. Shared XMP encodings (`dc:description`, `photoshop:DateCreated`)
-must not populate photo properties on a video file.
+Sniffed file types `MP4`, `MOV`, `AVI`, `MKV`, `WAV`, and `ASF` select the
+`iptc.video.*` domain instead of `iptc.photo.*`; BMP selects photo. Shared XMP
+encodings (`dc:description`, `photoshop:DateCreated`) must not populate photo
+properties on a video file. AVI and WAV can contain XMP in RIFF `_PMX`, and ASF
+can contain XMP in its XMP object; these use the same registry mappings as other
+XMP. RIFF INFO and Matroska tags do not become representations merely because
+their names resemble canonical properties. WAV uses VMH audio properties.
+BMP, AVI, MKV, WAV, and ASF are sidecar-only for writes.
+For these containers, `propertyAccess` under `embedded_only` reports
+`container_read_only`; with a sidecar-enabled policy it reports the outcome of
+the sidecar write instead.
 
 ### Read precedence (video)
 
@@ -355,6 +364,28 @@ and UserData `GPSCoordinates` are **not** representations of `locationShot`
 GPS (C7); they are the `capturePosition` cast group. Upcast to fill
 `locationShot[0]` GPS; default `umm::write` on video downcasts
 `capturePosition` when `[0]` has GPS.
+Keys location is eligible only when `location.role` is zero or absent (H18);
+invalid, empty, nonzero, or ambiguous roles fail closed. ExifTool's
+`Keys:GPSCoordinates` is normalized to `QuickTime.Keys.location.ISO6709`;
+`dumpValue` retains the historical `QuickTime.Keys.GPSCoordinates` lookup alias.
+Source priority is Keys, UserData `GPSCoordinates` (©xyz), UserData
+`LocationInformation` (loci), then actual EXIF GPS. The loci source uses its own
+shooting role, independent of Keys; malformed or ambiguous loci fields and
+explicit non-Earth bodies are rejected.
+No coordinate-equality inference is used to identify a Composite source.
+Composite GPS stays under `ExifTool.Composite.*` as read-only derived
+diagnostics, never actual EXIF GPS or a capture-position source. Full and
+selective reads request actual GPS entries independently.
+
+Downcasting preserves Keys when its role is nonzero or invalid, even with
+`force`, and never changes the role. An independent UserData ©xyz write remains
+eligible. Existing differing eligible destinations require `force`; an equal
+Keys value does not suppress creation or conflict checking of UserData.
+Explicit `umm::cast(..., down, ...)` carries `CastOptions::force` through the
+normal atomic write pipeline; ordinary `umm::write` never implicitly forces.
+`umm::write` checks the destination's current base metadata, not a possibly
+absent or stale payload snapshot, before applying this protection. It does not
+rewrite loci.
 
 **Write-sync:** XMP LocationCreated struct only. QuickTime GPS is written only
 by the `capturePosition` downcast.
@@ -372,8 +403,9 @@ by
 
 A media file and an XMP sidecar with the **same stem** in the **same directory**
 are one asset (concept.md §28). Pairing uses the `.xmp` extension. On
-case-sensitive filesystems `.xmp` is tried first, then `.XMP`. On
-case-insensitive filesystems the OS resolves the name. A path that is itself
+all platforms `.xmp` is tried first, then `.XMP` (including case-sensitive
+Windows directories). On case-insensitive filesystems the OS resolves the name.
+A path that is itself
 `.xmp` is a standalone sidecar and is not paired with another sidecar.
 
 `ReadOptions::merge_sidecar` (default true) reads the paired sidecar when it
@@ -402,6 +434,11 @@ pairing: sidecar XMP is still same-tier as any embedded XMP; writes under
   (embedded XMP, then sidecar XMP, then IIM, then EXIF for default-ranked
   properties). `preferred_source` is that group's primary key. Every origin
   remains in `sources`.
+- For sidecar-only BMP, MKV, AVI, WAV and ASF, sidecar XMP comes first among
+  same-tier candidates, so a sidecar edit is visible on the next merged read.
+  Disagreement is still an unresolved `conflict`, and both candidates and
+  sources remain available. Family precedence (including GPS) is unchanged.
+  Other formats, including read-only RAW, retain embedded-first ordering.
 - Sidecar XMP present and embedded XMP absent: sidecar XMP is the XMP group
   and still outranks IIM/EXIF (`reconciled` / `single` as usual).
 
@@ -410,7 +447,8 @@ pairing: sidecar XMP is still same-tier as any embedded XMP; writes under
 ### Sidecar write
 
 `StoragePolicy::sidecar_only` writes **only** the XMP representations of
-write-sync to the paired `.xmp` path (create if missing) through the same
+write-sync to the existing paired sidecar, or the `.xmp` path if none exists,
+through the same
 temp + atomic rename path (M3). The media file is not modified.
 
 `StoragePolicy::sidecar_required` always writes the sidecar. If embedded

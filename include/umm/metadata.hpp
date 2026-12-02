@@ -176,7 +176,10 @@ class Metadata {
   std::optional<PropertyValue> licensor() const;  // cross-media: photo list ↔ video single; >1 on video errors
   std::optional<PropertyValue> locationCreated() const;  // full Location struct; camera GPS on [0]; video locationShot drops gpsAltitudeRef
   std::optional<PropertyValue> locationShown() const;    // full Location struct (photo locationShownInTheImage / video locationShown)
-  std::optional<PropertyValue> personShown() const;      // cross-media: iptc.photo.personShownInTheImageWithDetails / iptc.video.personShown
+  // Photo: detailed people, plus name-only entries supplied by a regionsPeople
+  // upcast; video: iptc.video.personShown. Existing detailed entries win.
+  // A conflict in either contributing property remains a conflict.
+  std::optional<PropertyValue> personShown() const;
   std::optional<PropertyValue> productShown() const;     // cross-media: iptc.photo.productShownInTheImage / iptc.video.productShown
   std::optional<PropertyValue> shownEvent() const;       // cross-media: eventName+eventIdentifier ↔ iptc.video.shownEvent
   std::optional<PropertyValue> registryEntry() const;    // cross-media: iptc.photo.imageRegistryEntry / iptc.video.registryEntry
@@ -234,6 +237,8 @@ class Metadata {
   // representation (C13). Cast sources remain here with BaseEntry::cast_source.
   const std::vector<BaseEntry>& dumpAll() const;
   const std::vector<BaseEntry>& dumpUnmapped() const;
+  // QuickTime.Keys.GPSCoordinates remains a lookup alias for the normalized
+  // QuickTime.Keys.location.ISO6709 key (dumpAll retains normalized identity).
   std::optional<std::string> dumpValue(const BaseKey& key) const;
   // Filled by umm::read from the backend BaseDocument. Not a write API.
   void assignBase(std::vector<BaseEntry> entries);

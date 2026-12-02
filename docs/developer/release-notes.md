@@ -4,7 +4,28 @@ Pre-1.0 (`0.y.z`): the C++ ABI is not stable. See [docs/abi-policy.md](../abi-po
 
 ## v0.3.0 (in progress)
 
-Not released. `SOVERSION` stays `0.2` until session 77.
+Not released. The version is prepared as `0.3.0`; pre-1.0 `SOVERSION`
+changes from `0.2` to `0.3`, so consumers must rebuild and relink. The C++ ABI
+is not stable. Session 77 verification, including CI and the documentation
+audit, remains pending; sessions 70 and 76 are not yet verified complete.
+
+### HEIC containment and location-role correctness
+
+HEIC/HEIF metadata reads require ExifTool. The Exiv2 adapter rejects these
+reads with `unsupported_capability` rather than returning potentially
+incomplete metadata: the pinned parser can silently miss EXIF/XMP in some
+item layouts. This is a conservative type-wide restriction, not a claim
+that every HEIC file triggers the upstream defect. The default backend
+remains ExifTool. Session 77 records the focused upstream reproducer and
+the release disposition; the Exiv2 pin is unchanged.
+
+ExifTool Composite GPS retains its derived identity and is not an EXIF GPS
+source for `capturePosition`. Keys GPS is eligible only with role zero or
+absent; other or malformed roles do not imply either Location Shot or
+Location Shown. Independent stored GPS sources retain their own eligibility.
+Writes preserve role-qualified Keys locations rather than relabeling them
+as shooting coordinates. Explicit forced downcasts use the same atomic write
+pipeline and still respect the destination's current Keys role.
 
 ### Session 60 — DateTime shift and offset helpers
 
@@ -28,6 +49,15 @@ return value and stop further callbacks. ExifTool batches up to
 `kExifToolReadBatch` (32) paths per `-execute`. Exiv2 loops. `read_bench` is
 built with `-DUMM_BUILD_BENCHMARKS=ON` and is not part of CTest.
 
+### Session 63 — Read-time upcasts
+
+`ReadOptions::upcast` applies named up groups in memory only; by default no
+groups are applied. Unknown groups fail with `invalid_value`. Representations
+win over replacement casts; `hierarchicalKeywords` instead unions missing
+leaves into existing keywords. `needs_force` and `ambiguous` never apply.
+Naming `videoCreated` applies that approximate group. Provenance is
+`cast:<group>`.
+
 ### Session 64 — Video technical upcasts
 
 `videoTechnical` is a one-way up group for duration, frame size, frame rate,
@@ -35,6 +65,13 @@ coding, audio sample rate and channels, and orientation. ExifTool is required.
 The Exiv2 0.28.9 video spike did not report rotation and misread a GPS fixture,
 so `EXIV2_ENABLE_VIDEO` stays off. Synthetic `Xmp.video.*` / `Xmp.audio.*` keys
 are never written.
+
+### Session 65 — Technical view contract
+
+`Metadata::technical()` and `TechnicalInfo` are in `include/umm/metadata.hpp`.
+The view is empty until values are filled. `BaseDocument::intrinsics` holds
+container pixel facts that are not stored metadata. Pseudo-ids `technical.*`
+are `property_read_only`.
 
 ### Session 66 — Technical view values
 
@@ -44,13 +81,6 @@ not in `dumpAll()`. Selective `technical.*` reads request only those sources.
 Exposure and focal length stay unmapped. ExifTool IFD0 `ImageHeight` is read
 as `Exif.Image.ImageLength`. Bundled Exiv2 does not fill video technical
 values (`exiv2-video-technical-view`).
-
-### Session 65 — Technical view contract
-
-`Metadata::technical()` and `TechnicalInfo` are in `include/umm/metadata.hpp`.
-The view is empty until values are filled. `BaseDocument::intrinsics` holds
-container pixel facts that are not stored metadata. Pseudo-ids `technical.*`
-are `property_read_only`.
 
 ### Sessions 67–68 — Legacy and container text upcasts
 
@@ -64,28 +94,38 @@ only when the source string has one. Exiv2 reads PNG Description only
 data, stay ExifTool-only (`exiv2-png-text-keywords`,
 `exiv2-quicktime-user-data`).
 
-### Session 63 — Read-time upcasts
+### Session 69 — Hierarchical keywords and legacy write-sync policy
 
-`ReadOptions::upcast` fills empty canonical targets from named up groups in
-memory only. Unknown groups fail with `invalid_value`. A representation always
-wins. `needs_force` and `ambiguous` never apply. Naming `videoCreated` applies
-that approximate group. Provenance is `cast:<group>`.
+`hierarchicalKeywords` is an up-only cast group that unions the leaf term
+after the last `|` of each Lightroom `lr:hierarchicalSubject` path (H6) into
+`iptc.photo.keywords` (H4 union: existing order kept, missing leaves appended,
+duplicates dropped). A canonical write leaves `lr:hierarchicalSubject`, the
+`XP*` tags, `UserComment`, PNG text, and QuickTime user data unchanged (F12),
+so disagreement remains available for cast preview rather than being silently
+rewritten. The base-key match is case-insensitive because the Exiv2 and
+ExifTool adapters capitalize the `HierarchicalSubject` tag differently.
 
-### Sessions 67–68 — Legacy and container text upcasts
+### Session 70 — People regions (verification pending)
 
-`windowsXP` and approximate `exifUserComment` fill photo title, description,
-keywords, and creator. `pngText` and `quickTimeUserData` fill photo or video
-text from PNG keywords and QuickTime user-data atoms. Up only. UCS-2LE byte
-lists and `UserComment` charset prefixes are decoded in the cast. A date offset
-is recorded only when the source string has one. Exiv2 reads PNG Description
-only; bundled Exiv2 does not read QuickTime user data.
+The `regionsPeople` upcast reads MWG face and Microsoft people-region names
+into photo person names. Existing names are unioned, not replaced. It does not
+synchronize MWG and IPTC regions; video regions are not planned. Tests cover
+fixtures and carrier provenance, but verification on both backends and across
+the release CI matrix remains pending.
 
 ### Session 71 — Durable writes
 
 `WriteOptions::durable` and `SyncOptions::durable` (default `false`). POSIX
 `fsync` / macOS `F_FULLFSYNC` and Windows `FlushFileBuffers` run only when the
 flag is set. Fault points `before_file_sync` and `after_rename_sync` cover the
-flush steps.
+flush steps. A post-rename flush failure reports `io_write_failed` even though
+the replacement is already in place.
+
+### Session 72 — Application packaging guide
+
+The [sysadmin install guide](../sysadmin/install.md#shipping-an-application-that-links-libumm)
+describes notices and corresponding source, ExifTool discovery and runtime
+configuration, pool sizing, and reporting backend absence to application users.
 
 ### Session 73 — Payload digest
 
@@ -94,7 +134,8 @@ media essence for JPEG, PNG, WebP, and MP4/MOV, ignoring metadata edits. The
 `PayloadDigest::scheme` is `exiftool-imagedatahash-sha256`; libumm hashes the
 same bytes as ExifTool's `ImageDataHash`, verified by a live cross-check.
 Backend-free and thread-safe. Unsupported types return
-`unsupported_capability`; truncated containers return `format_corrupt`.
+`unsupported_capability`; detected structural errors return `format_corrupt`.
+A truncated JPEG scan can still yield a digest of the available bytes.
 
 ### Session 74 — Metadata diff and file comparison
 
@@ -105,8 +146,7 @@ order, date offsets, lang-alt formatting, and GPS within epsilon are not
 reported. `DiffOptions::base_entries` also diffs base metadata by `BaseKey`,
 flagging unmapped keys. `umm::compareFiles` reads both files and pairs the diff
 with the payload digest, returning `identical`, `metadata_only`, `payload_only`,
-`both`, or `payload_unknown`. Every libumm write on a digest-supported type keeps
-the essence intact, so a metadata rewrite compares as `metadata_only`.
+`both`, or `payload_unknown` if a digest is unavailable or schemes differ.
 
 ### Session 75 — Read from bytes
 
@@ -118,24 +158,17 @@ and ISO-BMFF video. A byte buffer has no companion file, so no sidecar is paired
 and `sidecar_required` returns `invalid_value`. `Backend::readBase` gains a bytes
 overload: the Exiv2 backend reads the buffer in memory via `MemIo`, while the
 ExifTool backend stages it in a private, owner-only temporary file and removes it
-before returning, including on error or cancellation. A bytes read equals a path
-read of the same bytes (minus the sidecar) on both backends. This also fixes a
-latent bug where `iptc.video.keywords` (a lang-alt value) was compared as a
-string list, so two equivalent values were reported as differing.
+before returning, including on error or cancellation. This also fixes a latent
+bug where `iptc.video.keywords` (a lang-alt value) was compared as a string
+list, so two equivalent values were reported as differing.
 
-### Session 69 — Hierarchical keywords and legacy write-sync policy
+### Session 76 — Additional type mappings (verification pending)
 
-`hierarchicalKeywords` is a new up-only cast group that unions the leaf term
-after the last `|` of each Lightroom `lr:hierarchicalSubject` path (H6) into
-`iptc.photo.keywords` (H4 union: existing order kept, missing leaves appended,
-duplicates dropped). It completes the five legacy/container up-cast groups
-(`windowsXP`, `exifUserComment`, `pngText`, `quickTimeUserData`,
-`hierarchicalKeywords`). A matching test proves the F12 write-sync policy: a
-canonical write leaves `lr:hierarchicalSubject`, the `XP*` tags, PNG text, and
-QuickTime user data byte-for-byte unchanged, so disagreement stays visible as a
-cast candidate rather than being silently rewritten. The leaf match is
-case-insensitive because the Exiv2 and ExifTool adapters capitalize the
-`HierarchicalSubject` tag differently.
+BMP, MKV, AVI, WAV, and ASF are routed for sidecar-based editing rather than
+embedded writes. Tests exercise paired reads and writes for each type with
+ExifTool, including embedded XMP in AVI, WAV and ASF. Per-type backend and
+three-OS verification remains pending; container tags without a cited mapping
+are not promised as canonical values.
 
 ## v0.2.0
 

@@ -24,8 +24,10 @@ struct PayloadDigest {
 // Digest the media essence of `path`. Supported containers: JPEG, PNG, WebP,
 // and MP4/MOV (ISO base media, 64-bit box sizes). Thumbnails and previews are
 // excluded, matching ExifTool. Other types return
-// ErrorCode::unsupported_capability. A truncated or malformed container returns
-// ErrorCode::format_corrupt; a missing or unreadable file returns an io_* code.
+// ErrorCode::unsupported_capability. Detected structural errors return
+// ErrorCode::format_corrupt, but detection is not exhaustive: a truncated JPEG
+// scan can still yield a digest. A missing or unreadable file returns an io_*
+// code.
 Result<PayloadDigest> payloadDigest(const std::filesystem::path& path);
 
 }  // namespace umm

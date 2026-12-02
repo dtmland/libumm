@@ -1,5 +1,6 @@
 #include "umm/metadata.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -426,7 +427,46 @@ std::optional<PropertyValue> Metadata::locationShown() const {
 }
 
 std::optional<PropertyValue> Metadata::personShown() const {
-  return getConcept("personShown");
+  auto details = getConcept("personShown");
+  if (media_domain_ == MediaDomain::video) {
+    return details;
+  }
+  const auto names_property = get("iptc.photo.personShownInTheImage");
+  if (!names_property ||
+      std::none_of(names_property->sources.begin(), names_property->sources.end(),
+                   [](const SourceRef& source) {
+                     return source.container.rfind("cast:", 0) == 0 &&
+                            source.container.substr(5) == "regionsPeople";
+                   })) {
+    return details;
+  }
+  const auto* names =
+      std::get_if<std::vector<std::string>>(&names_property->value.data);
+  if (!names) return details;
+  PropertyValue result = details.value_or(*names_property);
+  std::vector<Structure> people;
+  if (details) {
+    const auto* existing = std::get_if<std::vector<Structure>>(&details->value.data);
+    if (!existing) return details;
+    people = *existing;
+  }
+  auto present = internal::entity_list_to_names(people);
+  for (const auto& name : *names) {
+    if (std::find(present.begin(), present.end(), name) == present.end()) {
+      auto added = internal::names_to_entity_list({name});
+      people.push_back(std::move(added.front()));
+      present.push_back(name);
+    }
+  }
+  if (details) {
+    result.sources.insert(result.sources.end(), names_property->sources.begin(),
+                          names_property->sources.end());
+    if (names_property->resolution == Resolution::conflict) {
+      result.resolution = Resolution::conflict;
+    }
+  }
+  result.value = makeValue(std::move(people));
+  return result;
 }
 
 std::optional<PropertyValue> Metadata::productShown() const {
@@ -676,6 +716,10 @@ std::optional<std::string> Metadata::dumpValue(const BaseKey& key) const {
     if (entry.key == key) {
       return entry.value;
     }
+  }
+  if (key.family == "QuickTime" &&
+      key.key == "QuickTime.Keys.GPSCoordinates") {
+    return dumpValue({"QuickTime", "QuickTime.Keys.location.ISO6709"});
   }
   return std::nullopt;
 }

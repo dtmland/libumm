@@ -44,12 +44,22 @@
     {
       "id": "raw-canon-cr3",
       "path": "raw/canon.cr3",
+      "url": "https://raw.githubusercontent.com/Exiv2/exiv2/v0.28.9/test/data/Canon-R6-pruned.CR3",
+      "sha256": "7925cecf128cb8e272853d3b590031d250ac97a60a937b9044c446081a0104ec",
+      "bytes": 492016,
+      "file_type": "CR3",
+      "license": "GPL-2.0-or-later; Exiv2 test/data Canon-R6-pruned.CR3 referenced in place (fetched, never vendored)",
+      "capability": "CR3 BMFF RAW read and sidecar_recommended write decision; Exiv2 upstream preview regression fixture"
+    },
+    {
+      "id": "raw-canon-cr3-truncated-preview",
+      "path": "raw/canon-truncated-preview.cr3",
       "url": "https://raw.githubusercontent.com/exiftool/exiftool/13.59/t/images/CanonRaw.cr3",
       "sha256": "dc02aa55e277935b690879584e97c2d013f54d854afaec6f9d3274c99a918fd6",
       "bytes": 52502,
       "file_type": "CR3",
       "license": "Artistic-2.0 OR GPL-1.0-or-later; ExifTool t/images CanonRaw.cr3 referenced in place (fetched, never vendored)",
-      "capability": "CR3 BMFF RAW read and sidecar_recommended write decision (session 35; JXL/CR3 depth via Tier B)"
+      "capability": "CR3 with truncated PRVW box: ExifTool can read metadata but Exiv2 rejects corrupted metadata"
     },
     {
       "id": "jxl-codestream",

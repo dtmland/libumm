@@ -11,7 +11,7 @@ namespace umm::internal {
 
 // Translate an ExifTool -G1 JSON field (Group1:Tag) into the Exiv2-syntax
 // base vocabulary. nullopt means the field is not stored metadata (File,
-// ExifTool, Composite except GPS lat/lon/alt, SourceFile, Error/Warning).
+// ExifTool, Composite except GPS/Rotation diagnostics, SourceFile, Error/Warning).
 // File:ImageWidth and File:ImageHeight are not stored metadata; use
 // file_intrinsic_key for those.
 std::optional<BaseKey> map_exiftool_tag(std::string_view json_key);

@@ -147,6 +147,21 @@ if(NOT _rc EQUAL 0)
   message(FATAL_ERROR "consumer configure failed (${_rc}): ${_err}\n${_out}")
 endif()
 
+# Pre-1.0 minor versions are incompatible, and a newer patch is not provided.
+foreach(_umm_incompatible_version IN ITEMS 0.2 0.3.1)
+  umm_run(
+    COMMAND ${_umm_configure_cmd}
+      -B "${UMM_CONSUMER_BINARY_DIR}-${_umm_incompatible_version}"
+      "-DUMM_CONSUMER_VERSION=${_umm_incompatible_version}"
+    RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err
+  )
+  if(_rc EQUAL 0 OR NOT "${_err}" MATCHES "compatible" OR
+      NOT "${_err}" MATCHES "requested version")
+    message(FATAL_ERROR
+      "consumer version ${_umm_incompatible_version} was not rejected as incompatible (${_rc}): ${_err}\n${_out}")
+  endif()
+endforeach()
+
 set(_umm_build_cmd "${CMAKE_COMMAND}" --build "${UMM_CONSUMER_BINARY_DIR}")
 if(UMM_BUILD_TYPE)
   list(APPEND _umm_build_cmd --config "${UMM_BUILD_TYPE}")

@@ -162,6 +162,40 @@ int main() {
       by_webp.value().file_type != "WEBP") {
     return fail("path extension PNG/WEBP");
   }
+  for (const char* type : {"BMP", "MKV", "AVI", "WAV", "ASF"}) {
+    const auto caps = umm::capabilitiesForType(type);
+    if (!caps.ok() || !caps.value().sidecar_recommended ||
+        caps.value().preferred_backend != "exiftool") {
+      return fail("read-only type sidecar policy");
+    }
+    const auto* et = find_backend(caps.value(), "exiftool");
+    const bool xmp = std::string_view(type) == "AVI" ||
+                     std::string_view(type) == "WAV" ||
+                     std::string_view(type) == "ASF";
+    if (!et || et->categories.xmp != (xmp ? umm::Access::read : umm::Access::none)) {
+      return fail("read-only embedded XMP capability");
+    }
+  }
+  {
+    const auto dir = std::filesystem::temp_directory_path() / "umm-sniff-read-only";
+    std::filesystem::create_directories(dir);
+    for (const auto& pair : {
+             std::pair{"BMP", std::string("BM")},
+             std::pair{"AVI", std::string("RIFF\0\0\0\0AVI ", 12)},
+             std::pair{"WAV", std::string("RIFF\0\0\0\0WAVE", 12)},
+             std::pair{"MKV", std::string("\x1a\x45\xdf\xa3matroska", 12)},
+             std::pair{"ASF", std::string("\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c", 16)},
+         }) {
+      const auto path = dir / (std::string(pair.first) + ".bin");
+      std::ofstream out(path, std::ios::binary | std::ios::trunc);
+      out << pair.second << "xpacket";
+      out.close();
+      const auto caps = umm::capabilities(path);
+      if (!caps.ok() || caps.value().file_type != pair.first) {
+        return fail("read-only magic before embedded XMP");
+      }
+    }
+  }
   const auto by_dng = umm::capabilities(std::filesystem::path("photo.dng"));
   if (!by_dng.ok() || by_dng.value().file_type != "DNG" ||
       by_dng.value().preferred_backend != "exiv2" ||
@@ -324,10 +358,11 @@ int main() {
   }
   const umm::BackendCapability* heic_exiv2 = find_backend(heic.value(), "exiv2");
   const umm::BackendCapability* heic_et = find_backend(heic.value(), "exiftool");
-  if (!heic_exiv2 || heic_exiv2->categories.exif != umm::Access::read ||
-      heic_exiv2->categories.xmp != umm::Access::read ||
-      heic_exiv2->notes.find("BMFF") == std::string::npos) {
-    return fail("HEIC Exiv2 BMFF read-only");
+  if (!heic_exiv2 || !heic_exiv2->identify_only ||
+      heic_exiv2->categories != umm::CategoryAccess{} ||
+      heic_exiv2->location != umm::LocationAccess{} ||
+      heic_exiv2->notes.find("unsupported_capability") == std::string::npos) {
+    return fail("HEIC Exiv2 conservative read containment");
   }
   if (!heic_et || heic_et->categories.exif != umm::Access::read_write ||
       heic_et->categories.xmp != umm::Access::read_write ||
@@ -344,6 +379,12 @@ int main() {
       jxl.value().preferred_backend != "exiftool" ||
       !jxl.value().sidecar_recommended) {
     return fail("HEIF/AVIF/JXL sidecar_recommended ExifTool");
+  }
+  const auto* heif_exiv2 = find_backend(heif.value(), "exiv2");
+  if (!heif_exiv2 || !heif_exiv2->identify_only ||
+      heif_exiv2->categories != umm::CategoryAccess{} ||
+      heif_exiv2->location != umm::LocationAccess{}) {
+    return fail("HEIF Exiv2 conservative read containment");
   }
   const auto by_heic = umm::capabilities(std::filesystem::path("photo.heic"));
   const auto by_heif = umm::capabilities(std::filesystem::path("photo.heif"));

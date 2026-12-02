@@ -8,6 +8,7 @@
   "source_priority": [
     "keys_iso6709",
     "userdata_xyz",
+    "userdata_loci",
     "exif_gps"
   ],
   "rules": [
@@ -70,6 +71,36 @@
       },
       "heuristic": "H11",
       "citation": "QuickTime UserData copyright-xyz / GPSCoordinates"
+    },
+    {
+      "id": "userdata_loci",
+      "source": {
+        "kind": "base_key",
+        "key": "ExifTool.UserData.LocationInformation"
+      },
+      "target": {
+        "kind": "property_field",
+        "key": "iptc.video.locationShot",
+        "index": 0,
+        "field": "gpsLatitude"
+      },
+      "heuristic": "H18",
+      "citation": "QuickTime UserData loci / LocationInformation; its own shooting role only, independent of Keys"
+    },
+    {
+      "id": "userdata_loci_longitude",
+      "source": {
+        "kind": "base_key",
+        "key": "ExifTool.UserData.LocationInformation"
+      },
+      "target": {
+        "kind": "property_field",
+        "key": "iptc.video.locationShot",
+        "index": 0,
+        "field": "gpsLongitude"
+      },
+      "heuristic": "H18",
+      "citation": "QuickTime UserData loci / LocationInformation; its own shooting role only, independent of Keys"
     },
     {
       "id": "exif_gps",

@@ -169,8 +169,71 @@ int run_case(const Ledger& ledger, const Case& test, const std::string& writer,
     return 0;
   }
 
+  umm::Metadata comparison_payload = payload;
+  if (std::string(test.id) == "tierb-cr3") {
+    const auto conflicts = umm::detectConflict(file, xbv::read_opts(reader));
+    if (!conflicts.ok()) {
+      std::fprintf(stderr, "%s conflict check (%s): %s (%s)\n", test.id,
+                   reader.c_str(), conflicts.error().message.c_str(),
+                   conflicts.error().detail.c_str());
+      return 1;
+    }
+
+    const umm::ConflictEntry* rating_conflict = nullptr;
+    for (const umm::ConflictEntry& entry : conflicts.value().entries) {
+      if (entry.property_id == "iptc.photo.imageRating") {
+        rating_conflict = &entry;
+        break;
+      }
+    }
+    if (!rating_conflict ||
+        rating_conflict->resolution != umm::Resolution::conflict ||
+        rating_conflict->candidates.size() != 2) {
+      return fail("tierb-cr3 must retain embedded/sidecar rating conflict");
+    }
+
+    bool embedded_zero = false;
+    bool sidecar_four = false;
+    for (const umm::ConflictCandidate& candidate :
+         rating_conflict->candidates) {
+      const auto* rating = std::get_if<double>(&candidate.value.data);
+      if (!rating || candidate.family != "xmp" ||
+          candidate.primary_key != "Xmp.xmp.Rating") {
+        return fail("tierb-cr3 rating candidates must be XMP values");
+      }
+      bool candidate_embedded = false;
+      bool candidate_sidecar = false;
+      for (const umm::SourceRef& source : candidate.sources) {
+        if (source.base_key != "Xmp.xmp.Rating") {
+          continue;
+        }
+        if (source.container == "embedded") {
+          candidate_embedded = true;
+        } else if (source.container == "sidecar") {
+          candidate_sidecar = true;
+        } else {
+          return fail("tierb-cr3 rating candidate has unexpected container");
+        }
+      }
+      if (candidate_embedded == candidate_sidecar) {
+        return fail("tierb-cr3 rating candidates must have distinct containers");
+      }
+      if (candidate_embedded && std::fabs(*rating) <= 1e-6) {
+        embedded_zero = true;
+      } else if (candidate_sidecar && std::fabs(*rating - 4.0) <= 1e-6) {
+        sidecar_four = true;
+      }
+    }
+    if (!embedded_zero || !sidecar_four) {
+      return fail("tierb-cr3 rating conflict must preserve embedded 0 and sidecar 4");
+    }
+    if (!comparison_payload.remove("iptc.photo.imageRating").ok()) {
+      return fail("tierb-cr3 rating must be removable from value comparison");
+    }
+  }
+
   const std::string mismatch = xbv::compare_written(
-      ledger, test.file_type, writer, reader, payload, first.value());
+      ledger, test.file_type, writer, reader, comparison_payload, first.value());
   if (!mismatch.empty()) {
     std::fprintf(stderr, "%s %s->%s: %s\n", test.id, writer.c_str(),
                  reader.c_str(), mismatch.c_str());
@@ -361,6 +424,11 @@ int main() {
               run_case(ledger, test, "exiftool", "exiftool", coverage, true);
           rc != 0) {
         return rc;
+      }
+      // HEIC's native Exiv2 omission is checked by test_heic_exiv2_defect.
+      // The public adapter rejects this type rather than returning partial data.
+      if (std::string(test.file_type) == "HEIC") {
+        continue;
       }
       if (const int rc =
               run_case(ledger, test, "exiftool", "exiv2", coverage, false);

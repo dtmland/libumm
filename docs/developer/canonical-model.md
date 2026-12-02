@@ -65,8 +65,19 @@ and the source base key. `describe` stays opt-in and does not apply upcasts.
 `WriteOptions::downcast`: `nullopt` = library default (`capturePosition` on
 video); empty vector = none.
 
+`capturePosition` reads Keys only for absent/zero `location.role`; invalid
+qualifiers fail closed. UserData ©xyz, UserData loci (own shooting role), and
+actual EXIF GPS remain independent sources. Derived Composite GPS retains
+`ExifTool.Composite.*` identity and never supplies shooting GPS. Downcasts
+preserve nonshooting/invalid-role Keys even with force; an independent ©xyz
+destination remains eligible. Writes check the live destination role.
+
 Cast-rule sources are flagged on `dumpAll()` / `dumpUnmapped()`
 (`BaseEntry::cast_source`).
+For `regionsPeople`, embedded and sidecar regions are matched separately.
+Provenance records the accepted name keys (and MWG type keys); structured
+backend values use their containing key. When the same key occurs in both
+carriers, cast provenance does not identify which carrier supplied it.
 
 `videoTechnical` is one-way and multi-target. Evaluation follows
 `source_priority`, not file order. Frame size is emitted only when both
@@ -103,6 +114,7 @@ read-pipeline hook, not a write API.
 | `videoTechnical` | up | One-way QuickTime duration, frame size, rate, coding, audio, rotation → VMH technical ids (H11). Multi-target; provenance is the target's own source key |
 | `locationShownLegacy` | side | Legacy city/state/country/countryCode/sublocation ↔ `locationShownInTheImage[0]` (H3, H14; MWG Location Shown) |
 | `personShown` | side | `personShownInTheImage` ↔ details `name` (H4 union) |
+| `regionsPeople` | up | MWG Face names and Microsoft people names → `personShownInTheImage` (F13, H4); no region synchronization |
 | `creatorImageCreator` | side | `creator` ↔ `imageCreator[*].imageCreatorName` (H4 union) |
 | `windowsXP` | up | `XPTitle` / `XPComment` / `XPSubject` / `XPKeywords` / `XPAuthor` → photo title, description, keywords, creator (H5, H7, H17). One candidate per target |
 | `exifUserComment` | up | `UserComment` → photo description; `approximate` (H16). Does not replace a nonempty description |

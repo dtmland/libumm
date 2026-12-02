@@ -20,7 +20,7 @@ LOC_KEYS = ("gps_exif", "named_place", "xmp_location", "container_gps", "geotiff
 READABLE = frozenset({"read", "read_write", "create"})
 WRITABLE = frozenset({"read_write", "create"})
 # Sniffed domain (src/core/media_domain.hpp): only these select iptc.video.*.
-VIDEO_DOMAIN = frozenset({"MP4", "MOV"})
+VIDEO_DOMAIN = frozenset({"MP4", "MOV", "AVI", "MKV", "WAV", "ASF"})
 # Container cast base keys (registry/casts/). Photo side casts are property-to-property.
 # A new prefix must also be named in the master-list Canonical bullet.
 CAST_BASE_PREFIXES = (
@@ -30,11 +30,14 @@ CAST_BASE_PREFIXES = (
     "ExifTool.Track1.",
     "ExifTool.Track2.",
     "ExifTool.Composite.",
+    "ExifTool.UserData.",
     "Xmp.video.",
     "Xmp.audio.",
     "ExifTool.PNG.",
     "Png.",
     "Xmp.lr.",
+    "Xmp.mwg-rs.",
+    "Xmp.MP.",
 )
 BACKEND_DISPLAY = {"exiv2": "Exiv2", "exiftool": "ExifTool"}
 ACCESS_CPP = {
@@ -95,11 +98,18 @@ SECTION2_GROUPS = [
         "Exiv2 **writes** location; ExifTool **read-only**",
     ),
     (
-        ["AVIF", "HEIC", "HEIF", "JXL"],
+        ["AVIF", "JXL"],
         "**Read** (BMFF build)",
         "**r/w**",
         "Write requires ExifTool",
         "Exiv2 **read** location; **write via ExifTool**",
+    ),
+    (
+        ["HEIC", "HEIF"],
+        "Metadata read disabled by libumm",
+        "**r/w**",
+        "Conservative containment of incomplete Exiv2 reads; use ExifTool",
+        "**Read/write location via ExifTool**",
     ),
     (
         ["CR3"],
@@ -203,11 +213,18 @@ SECTION3_GROUPS = [
         "**r/w/c**",
     ),
     (
-        ["AVIF", "HEIC", "HEIF", "JXL", "CR3"],
+        ["AVIF", "JXL", "CR3"],
         "Read (BMFF build)",
         "Read (IPTC+XMP)",
         "**Read only**",
         "**r/w** — **write location via ExifTool**",
+    ),
+    (
+        ["HEIC", "HEIF"],
+        "**-** (read disabled)",
+        "**-** (read disabled)",
+        "**None through Exiv2**",
+        "**r/w** — **read/write location via ExifTool**",
     ),
     (
         ["MRW", "RAF", "RW2", "SR2"],
@@ -436,6 +453,10 @@ def assert_container_cast_scope() -> None:
 
 def canonical_coverage(type_name: str, rows: list[dict[str, Any]]) -> str:
     if type_name in VIDEO_DOMAIN:
+        if type_name == "MKV":
+            return "—"
+        if type_name in {"AVI", "WAV", "ASF"}:
+            return "direct (video)"
         # XMP plus VMH QuickTime keys are representations. Container GPS,
         # movie-header dates, recording-device tags, and technical facts are
         # casts (canonical-model.md; registry/casts/).
@@ -465,7 +486,7 @@ def tool_label(backend_id: str, row: dict[str, Any], preferred: bool) -> str | N
         notes.append("preferred")
     if readable and not writable:
         if row.get("video") and backend_id == "exiv2":
-            notes.append("rudimentary read")
+            notes.append("rudimentary read, video build only")
         else:
             notes.append("read")
     if row.get("bmff") and readable:
@@ -559,13 +580,16 @@ def master_list_lines(
             "not a promise that a given file contains those tags.",
             "",
             "- `direct (photo)` — the container can hold EXIF, IPTC IIM, and/or XMP representations "
-            "of `iptc.photo.*`. Every type here except MP4 and MOV is the photo domain "
-            "(`src/core/media_domain.hpp`). `umm::read` / `get` reconcile those automatically. "
+            "of `iptc.photo.*`. `umm::read` / `get` reconcile those automatically. "
             "Windows XP* / UserComment (`Exif.*`), PNG text (`ExifTool.PNG.*`, `Png.Text.*`), "
-            "and Lightroom hierarchical keywords (`Xmp.lr.hierarchicalSubject`) "
+            "Lightroom hierarchical keywords (`Xmp.lr.hierarchicalSubject`), and MWG / Microsoft "
+            "people regions (`Xmp.mwg-rs.*`, `Xmp.MP.*`) "
             "are upcasts, not representations.",
+            "- `direct (video)` — AVI, WAV, and ASF use `iptc.video.*` and can carry "
+            "XMP representations; embedded writes are not supported.",
             "- `direct + cast (video)` — MP4 and MOV use `iptc.video.*`. XMP and Video Metadata Hub "
-            "QuickTime keys are representations. Container GPS, movie-header dates, "
+            "QuickTime keys are representations. Container GPS (including role-filtered "
+            "`ExifTool.UserData.LocationInformation`), movie-header dates, "
             "recording-device tags, technical facts (duration, frame size, frame rate, "
             "coding, audio, rotation), and QuickTime user-data text (`QuickTime.UserData.*`) "
             "are casts (`registry/casts/`); they are not filled unless "
@@ -583,8 +607,16 @@ def master_list_lines(
             "both read and write. **read** means that backend does not write. **preferred** is what "
             "`umm::read` / `umm::write` select when `backend` is empty and that backend is available; "
             "otherwise the first available backend. An explicit `backend` is a hard pin. Exiv2 video "
-            "read is rudimentary and is not the canonical path. **BMFF build** means Exiv2 read needs "
+            "read is rudimentary and disabled in the bundled build. **BMFF build** means Exiv2 read needs "
             "`enable_bmff`.",
+            "",
+            "Exiv2 0.28.9 can return dimensions but miss embedded EXIF and XMP in "
+            "ExifTool-written HEIC. libumm conservatively rejects all Exiv2 HEIC/HEIF "
+            "reads with `unsupported_capability`, including explicit backend requests "
+            "and buffer reads. This is not detection of affected layouts and also "
+            "rejects layouts Exiv2 could read. Use ExifTool; it remains preferred. "
+            "Identify-only in the HEIC/HEIF rows means type recognition, not a "
+            "successful metadata or dimensions read.",
             "",
             "ISO BMFF whose brand is not HEIC, HEIF, AVIF, CR3, JXL, or QuickTime is sniffed as "
             "MP4. Section 4 lists extra ExifTool containers that this table does not route.",
@@ -702,8 +734,8 @@ def markdown_for(
         "encodings (EXIF GPS, IPTC/XMP named place, XMP GPS, QuickTime `GPSCoordinates`, "
         "GeoTIFF). Exiv2 has **no** location on identify-only types (BMP/GIF/TGA), "
         "**no EXIF GPS on PNG**, **no IPTC named place on WebP**, and **no video location "
-        "write**. ExifTool lists **GPS** as r/w/c and writes location on many types Exiv2 "
-        "can only read (CR3, HEIC, AVIF, JXL, RAF, MOV/MP4, …). |"
+        "write**. ExifTool lists **GPS** as r/w/c and writes location on many types with "
+        "read-only or restricted Exiv2 support (CR3, HEIC, AVIF, JXL, RAF, MOV/MP4, …). |"
     )
     add("")
     add(
@@ -731,8 +763,9 @@ def markdown_for(
     add("## 1. Exiv2 supported types")
     add("")
     add(
-        "Official Exiv2 table (metadata categories per type). BMFF types (AVIF, CR3, HEIF, "
-        "HEIC) are a **build option** (`enable_bmff=1`). Naked JPEG XL *codestreams* do not "
+        "Exiv2 table with libumm safety restrictions (metadata categories per type). "
+        "BMFF types (AVIF, CR3, HEIF, HEIC) are a **build option** (`enable_bmff=1`); "
+        "libumm disables HEIC/HEIF metadata reads as described above. Naked JPEG XL *codestreams* do not "
         "contain Exif/IPTC/XMP. Other unlisted TIFF-like RAW files may still read. RAF extra "
         "internal metadata is only partially supported."
     )
@@ -1069,8 +1102,10 @@ def markdown_for(
         "place) works in **both** backends on these types."
     )
     add(
-        "2. **CR3, HEIC/HEIF, AVIF, JXL, RAF, RW2, MRW, SR2** should advertise **read via "
-        "Exiv2 (when built with BMFF) / write via ExifTool** — including **`setLocation()`**."
+        "2. **CR3, AVIF, JXL, RAF, RW2, MRW, SR2** advertise **read via Exiv2 "
+        "(with BMFF support where required) / write via ExifTool** — including "
+        "**`setLocation()`**. **HEIC/HEIF read and embedded write require ExifTool**; "
+        "libumm rejects Exiv2 reads for these types."
     )
     add("3. **PGF write** (including location) is an Exiv2-only backend capability.")
     add(

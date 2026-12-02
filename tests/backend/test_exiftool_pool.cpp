@@ -51,13 +51,20 @@ int main() {
     return fail("exiftool backend missing");
   }
   std::atomic<bool> start{false};
+  std::vector<umm::Error> results(2);
   std::vector<std::thread> workers;
-  for (int i = 0; i < 2; ++i) {
-    workers.emplace_back([&] {
+  for (std::size_t i = 0; i < results.size(); ++i) {
+    workers.emplace_back([&, i] {
       while (!start.load()) {
         std::this_thread::yield();
       }
-      (void)backend->readBase(media);
+      const auto read = backend->readBase(media);
+      if (!read.ok()) {
+        results[i] = read.error();
+      } else {
+        results[i] = umm::Error{umm::ErrorCode::internal,
+                                "hanging ExifTool read succeeded", "", ""};
+      }
     });
   }
   start.store(true);
@@ -77,6 +84,8 @@ int main() {
     return fail("pool did not start max_processes children");
   }
 
+  // Reconfiguration retires leased children without interrupting their
+  // in-flight commands. Each worker must still report its configured timeout.
   umm::ExifToolConfig real;
   real.exiftool_script = std::filesystem::path(std::u8string(
       reinterpret_cast<const char8_t*>(UMM_TEST_EXIFTOOL_SCRIPT)));
@@ -87,9 +96,16 @@ int main() {
   for (std::thread& worker : workers) {
     worker.join();
   }
+  for (const umm::Error& result : results) {
+    if (result.code != umm::ErrorCode::backend_timeout) {
+      std::cerr << "worker result: " << result.message << '\n';
+      return fail("pool worker did not report backend_timeout");
+    }
+  }
   if (backend->liveProcessCount() != 0) {
     return fail("retired children were not reaped");
   }
+
   const auto read = backend->readBase(media);
   if (!read.ok()) {
     std::cerr << read.error().message << '\n';

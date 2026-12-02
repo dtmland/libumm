@@ -277,8 +277,9 @@ int main() {
   }
 
   const auto bmp = umm::evaluateStorage(std::filesystem::path("a.bmp"), preferred);
-  if (bmp.ok() || bmp.error().code != umm::ErrorCode::unsupported_capability) {
-    return fail("BMP no write capability");
+  if (!bmp.ok() || bmp.value().method != umm::StorageDecision::Method::sidecar ||
+      !formats_are(bmp.value(), {"XMP"})) {
+    return fail("BMP preferred sidecar");
   }
   const auto bmp_embedded =
       umm::evaluateStorage(std::filesystem::path("a.bmp"), embedded);

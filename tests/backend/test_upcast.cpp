@@ -1,4 +1,7 @@
 #include "read_base_checks.hpp"
+#include "core/call_context.hpp"
+#include "core/cast.hpp"
+#include "core/selective.hpp"
 #include "umm/umm.hpp"
 
 #include <cmath>
@@ -215,6 +218,269 @@ int check_selective(const char* backend) {
   return 0;
 }
 
+int check_capture_companions() {
+  auto* backend = umm::BackendManager::instance().get("exiftool");
+  const auto jpeg = work_dir() / "capture-companion-gps.jpg";
+  std::filesystem::copy_file(raw_jpeg("iphone-heic-layout.jpg"), jpeg,
+                             std::filesystem::copy_options::overwrite_existing);
+  umm::BaseChanges gps_changes;
+  for (const auto& [key, value] : std::vector<std::pair<std::string, std::string>>{
+           {"GPSLatitude", "23.5"}, {"GPSLatitudeRef", "S"},
+           {"GPSLongitude", "87.5"}, {"GPSLongitudeRef", "W"},
+           {"GPSAltitude", "12"}, {"GPSAltitudeRef", "Below Sea Level"}}) {
+    gps_changes.upserts.push_back(
+        {{"Exif", "Exif.GPSInfo." + key}, "string", value});
+  }
+  if (!backend->writeBase(jpeg, gps_changes).ok()) {
+    return fail("write GPS companion fixture");
+  }
+  const auto full_doc = backend->readBase(jpeg);
+  if (!full_doc.ok()) return fail("read full GPS companion fixture");
+  std::vector<std::string> tags;
+  umm::internal::append_upcast_source_tags(tags, {"capturePosition"});
+  umm::Result<umm::BaseDocument> selective_doc = [&]() {
+    umm::internal::SelectiveTagGuard guard(&tags);
+    return backend->readBase(jpeg);
+  }();
+  if (!selective_doc.ok()) return fail("read selective GPS companion fixture");
+  auto gps_result = [](const umm::BaseDocument& document) {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    metadata.assignBase(document.entries);
+    umm::CastOptions options;
+    options.groups = {"capturePosition"};
+    auto candidates = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "MOV", nullptr);
+    umm::internal::apply_cast_candidates(metadata, candidates, options, nullptr);
+    return std::pair{std::move(candidates), std::move(metadata)};
+  };
+  const auto full = gps_result(full_doc.value());
+  const auto selective = gps_result(selective_doc.value());
+  if (full.first.empty() || full.first != selective.first ||
+      std::find(full.first.front().notes.begin(), full.first.front().notes.end(),
+                "H20 extra GPS tags stay unmapped") == full.first.front().notes.end()) {
+    return fail("selective GPS companion candidate differs from full");
+  }
+  const auto full_shot = full.second.get("iptc.video.locationShot");
+  const auto selected_shot = selective.second.get("iptc.video.locationShot");
+  const auto* location = as_structs(selected_shot);
+  if (!full_shot || !selected_shot || full_shot->value != selected_shot->value ||
+      !location || location->empty() ||
+      std::fabs(struct_number(location->front(), "gpsLatitude") + 23.5) > 1e-4 ||
+      std::fabs(struct_number(location->front(), "gpsLongitude") + 87.5) > 1e-4 ||
+      std::fabs(struct_number(location->front(), "gpsAltitude") + 12) > 1e-4) {
+    return fail("selective GPS companion coordinates differ from full");
+  }
+
+  const auto mov = work_dir() / "capture-companion-role.mov";
+  std::filesystem::copy_file(raw_stem("video", "iphone-style", ".mov"), mov,
+                             std::filesystem::copy_options::overwrite_existing);
+  umm::ReadOptions base_options;
+  base_options.backend = "exiftool";
+  base_options.merge_sidecar = false;
+  const auto base_read = umm::read(mov, base_options);
+  if (!base_read.ok() ||
+      !base_read.value().dumpValue({"QuickTime", "QuickTime.Keys.GPSCoordinates"})) {
+    return fail("legacy Keys GPS base lookup");
+  }
+  umm::BaseChanges role;
+  role.upserts.push_back(
+      {{"QuickTime", "QuickTime.Keys.location.role"}, "string", "Real Location"});
+  if (!backend->writeBase(mov, role).ok()) return fail("write role companion fixture");
+  umm::ReadOptions options;
+  options.backend = "exiftool";
+  options.merge_sidecar = false;
+  options.report_casts = true;
+  const auto full_role = umm::read(mov, options);
+  options.properties = std::vector<std::string>{"iptc.video.locationShot"};
+  const auto selected_role = umm::read(mov, options);
+  auto find_capture = [](const umm::Metadata& metadata) -> const umm::CastCandidate* {
+    for (const auto& item : metadata.castCandidates()) {
+      if (item.group == "capturePosition" && item.direction == umm::CastDirection::up) {
+        return &item;
+      }
+    }
+    return nullptr;
+  };
+  if (!full_role.ok() || !selected_role.ok() || find_capture(full_role.value()) ||
+      find_capture(selected_role.value())) {
+    return fail("nonshooting Keys must not produce capture candidate");
+  }
+  const auto bytes = file_bytes(mov);
+  const auto byte_role = umm::read(std::as_bytes(std::span(bytes)), options);
+  bool batch_matches = false;
+  const std::vector<std::filesystem::path> paths{mov};
+  const auto batch = umm::readMany(paths, options,
+      [&](const auto&, umm::Result<umm::Metadata> result) {
+        batch_matches = result.ok() && !find_capture(result.value());
+      });
+  if (!byte_role.ok() || find_capture(byte_role.value()) ||
+      !batch.ok() || !batch_matches) {
+    return fail("bytes or batch role candidate differs from full");
+  }
+  options.report_casts = false;
+  options.upcast = std::vector<std::string>{"capturePosition"};
+  const auto selected_upcast = umm::read(mov, options);
+  options.properties.reset();
+  const auto full_upcast = umm::read(mov, options);
+  if (!selected_upcast.ok() || !full_upcast.ok() ||
+      find_capture(selected_upcast.value()) || find_capture(full_upcast.value()) ||
+      selected_upcast.value().get("iptc.video.locationShot") ||
+      full_upcast.value().get("iptc.video.locationShot")) {
+    return fail("nonshooting Keys must not upcast via Composite");
+  }
+  umm::BaseChanges loci;
+  loci.upserts.push_back(
+      {{"ExifTool", "ExifTool.UserData.LocationInformation"}, "string",
+       "Independent Role=shooting Lat=30 Lon=20 Alt=5 Body=Earth Notes="});
+  if (!backend->writeBase(mov, loci).ok()) return fail("write independent loci");
+  const auto independent = umm::read(mov, options);
+  const auto independent_shot = independent.ok()
+      ? independent.value().get("iptc.video.locationShot") : std::nullopt;
+  const auto* independent_locations = as_structs(independent_shot);
+  if (!independent_locations || independent_locations->empty() ||
+      std::fabs(struct_number(independent_locations->front(), "gpsLatitude") - 30) > 1e-4 ||
+      std::fabs(struct_number(independent_locations->front(), "gpsLongitude") - 20) > 1e-4) {
+    return fail("independent loci GPS must survive Keys role");
+  }
+  options.properties = std::vector<std::string>{"iptc.video.locationShot"};
+  const auto independent_selective = umm::read(mov, options);
+  const auto independent_selective_shot = independent_selective.ok()
+      ? independent_selective.value().get("iptc.video.locationShot") : std::nullopt;
+  if (!independent_selective_shot ||
+      independent_selective_shot->value != independent_shot->value) {
+    return fail("selective independent loci GPS differs from full read");
+  }
+  const auto independent_bytes = file_bytes(mov);
+  const auto independent_buffer =
+      umm::read(std::as_bytes(std::span(independent_bytes)), options);
+  bool independent_batch_ok = false;
+  const auto independent_batch = umm::readMany(paths, options, [&](const auto&, auto result) {
+    const auto property = result.ok()
+        ? result.value().get("iptc.video.locationShot") : std::nullopt;
+    independent_batch_ok = property && property->value == independent_shot->value;
+  });
+  if (!independent_buffer.ok() ||
+      !independent_buffer.value().get("iptc.video.locationShot") ||
+      independent_buffer.value().get("iptc.video.locationShot")->value !=
+          independent_shot->value ||
+      !independent_batch.ok() || !independent_batch_ok) {
+    return fail("buffer/batch independent loci GPS differs from full read");
+  }
+  for (const std::string role : {"real", "fictional"}) {
+    loci.upserts.front().value =
+        "Independent Role=" + role + " Lat=30 Lon=20 Alt=5 Body=Earth Notes=";
+    if (!backend->writeBase(mov, loci).ok()) {
+      return fail("write nonshooting independent loci");
+    }
+    const auto nonshooting = umm::read(mov, options);
+    if (!nonshooting.ok() || nonshooting.value().get("iptc.video.locationShot")) {
+      return fail("loci must honor its own nonshooting role");
+    }
+  }
+  return 0;
+}
+
+int check_location_roles() {
+  auto* backend = umm::BackendManager::instance().get("exiftool");
+  for (const std::string role : {"", "0", "1", "2", "99"}) {
+    const auto path = work_dir() / ("location-role-" + role + ".mov");
+    std::filesystem::copy_file(raw_stem("video", "minimal", ".mov"), path,
+                              std::filesystem::copy_options::overwrite_existing);
+    umm::BaseChanges seed;
+    seed.upserts.push_back(
+        {{"QuickTime", "QuickTime.Keys.location.ISO6709"}, "string", "+37-122/"});
+    if (!role.empty()) {
+      // The # suffix bypasses ExifTool PrintConv, including unknown role 99.
+      seed.upserts.push_back(
+          {{"QuickTime", "QuickTime.Keys.LocationRole#"}, "string", role});
+    }
+    if (!backend->writeBase(path, seed).ok()) {
+      return fail("seed Keys role matrix");
+    }
+    const bool shooting = role.empty() || role == "0";
+    for (const bool upcast : {false, true}) {
+      for (const bool selective : {false, true}) {
+        umm::ReadOptions options;
+        options.backend = "exiftool";
+        options.merge_sidecar = false;
+        options.report_casts = true;
+        if (upcast) options.upcast = std::vector<std::string>{"capturePosition"};
+        if (selective) {
+          options.properties = std::vector<std::string>{"iptc.video.locationShot"};
+        }
+        auto check = [&](const umm::Result<umm::Metadata>& result) {
+          if (!result.ok()) return false;
+          const auto& metadata = result.value();
+          const auto property = metadata.get("iptc.video.locationShot");
+          if (property.has_value() != (shooting && upcast)) return false;
+          bool candidate = false;
+          for (const auto& item : metadata.castCandidates()) {
+            if (item.group == "capturePosition") {
+              candidate = true;
+              if (item.source_id != "QuickTime.Keys.location.ISO6709") return false;
+            }
+          }
+          if (candidate != shooting) return false;
+          if (!selective) {
+            for (const auto& entry : metadata.dumpAll()) {
+              if (entry.key.key.rfind("Exif.GPSInfo.", 0) == 0) return false;
+            }
+            if (!metadata.dumpValue({"QuickTime", "QuickTime.Keys.GPSCoordinates"})) {
+              return false;
+            }
+          }
+          return true;
+        };
+        const auto full = umm::read(path, options);
+        const auto bytes = file_bytes(path);
+        const auto buffer = umm::read(std::as_bytes(std::span(bytes)), options);
+        bool batch_ok = false;
+        const std::vector<std::filesystem::path> paths{path};
+        const auto batch = umm::readMany(paths, options, [&](const auto&, auto result) {
+          batch_ok = check(result);
+        });
+        if (!check(full) || !check(buffer) || !batch.ok() || !batch_ok) {
+          return fail("Keys role matrix failed path/buffer/batch or selective read");
+        }
+      }
+    }
+
+    // A caller-created payload has no base snapshot: protect the live role.
+    umm::Metadata payload;
+    payload.setMediaDomain(umm::MediaDomain::video);
+    if (role == "2") {
+      payload.assignBase({
+          {{"QuickTime", "QuickTime.Keys.location.role"}, "string", "0"}});
+    }
+    umm::Structure gps{{"gpsLatitude", umm::Value{shooting ? 37.0 : 10.0}},
+                       {"gpsLongitude", umm::Value{shooting ? -122.0 : 20.0}}};
+    (void)payload.set("iptc.video.locationShot",
+                      umm::Value{std::vector<umm::Structure>{gps}});
+    umm::WriteOptions write_options;
+    write_options.backend = "exiftool";
+    const auto written = umm::write(path, payload, write_options);
+    if (!written.ok()) return fail("write role-protected location");
+    umm::ReadOptions read_options;
+    read_options.backend = "exiftool";
+    read_options.merge_sidecar = false;
+    const auto after = umm::read(path, read_options);
+    if (!after.ok()) return fail("read role-protected location");
+    const auto keys = after.value().dumpValue(
+        {"QuickTime", "QuickTime.Keys.location.ISO6709"});
+    const auto userdata = after.value().dumpValue(
+        {"QuickTime", "QuickTime.UserData.GPSCoordinates"});
+    if (!keys || !userdata ||
+        (!shooting && *keys != "37 -122") ||
+        userdata->find(shooting ? "37" : "10") == std::string::npos ||
+        after.value().dumpValue({"QuickTime", "QuickTime.Keys.location.role"}) !=
+            (role.empty() ? std::nullopt : std::optional<std::string>{role})) {
+      return fail("write must preserve nonshooting Keys/role and allow independent xyz");
+    }
+  }
+  return 0;
+}
+
 int check_write_follows(const char* backend) {
   const auto dest = work_dir() / "upcast-write.mov";
   std::filesystem::copy_file(raw_stem("video", "iphone-style", ".mov"), dest,
@@ -412,14 +678,17 @@ int check_windows_xp(const char* backend) {
       title->preferred_source != "Exif.Image.XPTitle") {
     return fail("windows xp provenance");
   }
-  bool listed = false;
+  bool windows_xp_listed = false;
+  bool user_comment_listed = false;
   for (const umm::CastCandidate& candidate : read.value().castCandidates()) {
     if (candidate.group == "windowsXP") {
-      listed = true;
+      windows_xp_listed = true;
+    } else if (candidate.group == "exifUserComment") {
+      user_comment_listed = true;
     }
   }
-  if (!listed) {
-    return fail("castCandidates must list windowsXP");
+  if (!windows_xp_listed || !user_comment_listed) {
+    return fail("castCandidates must list windowsXP and exifUserComment");
   }
   return 0;
 }
@@ -481,6 +750,7 @@ int check_png_text(const char* backend) {
   const auto before = file_bytes(path);
   umm::ReadOptions options;
   options.backend = backend;
+  options.report_casts = true;
   options.upcast = std::vector<std::string>{"pngText"};
   const auto read = umm::read(path, options);
   if (!read.ok()) {
@@ -510,8 +780,18 @@ int check_png_text(const char* backend) {
              read.value().get("iptc.photo.title")) {
     return fail("exiv2 png text is description only");
   }
+  bool listed = false;
+  for (const umm::CastCandidate& candidate : read.value().castCandidates()) {
+    if (candidate.group == "pngText") {
+      listed = true;
+    }
+  }
+  if (!listed) {
+    return fail("castCandidates must list pngText");
+  }
   umm::ReadOptions unicode;
   unicode.backend = backend;
+  unicode.report_casts = true;
   unicode.upcast = std::vector<std::string>{"pngText"};
   const auto itxt = umm::read(raw_stem("png", "text-itxt", ".png"), unicode);
   if (!itxt.ok()) {
@@ -566,6 +846,238 @@ int check_hierarchical_keywords(const char* backend) {
   return 0;
 }
 
+int check_people_regions(const char* backend, const char* fixture,
+                         const std::vector<std::string>& expected) {
+  const auto path = raw_stem("jpeg", fixture, ".jpg");
+  const auto before = file_bytes(path);
+  umm::ReadOptions options;
+  options.backend = backend;
+  const auto plain = umm::read(path, options);
+  if (!plain.ok() || plain.value().personShown()) {
+    return fail("region names must not be cast without opt-in");
+  }
+  options.upcast = std::vector<std::string>{"regionsPeople"};
+  options.report_casts = true;
+  for (const bool selective : {false, true}) {
+    if (selective) {
+      options.properties = std::vector<std::string>{"iptc.photo.personShownInTheImage"};
+    }
+    const auto read = umm::read(path, options);
+    if (!read.ok()) {
+      std::fprintf(stderr, "regionsPeople %s %s: %s\n", backend, fixture,
+                   read.error().message.c_str());
+      return 1;
+    }
+    const auto property = read.value().get("iptc.photo.personShownInTheImage");
+    const auto* names =
+        property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+    if (!names || *names != expected || !has_cast_source(*property, "regionsPeople")) {
+      return fail("regionsPeople name union or provenance");
+    }
+    const auto people_value = read.value().personShown();
+    const auto* people = as_structs(people_value);
+    if (!people || people->size() != expected.size()) {
+      return fail("personShown must expose region names");
+    }
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+      const auto name = (*people)[i].find("name");
+      const auto* alt = name == (*people)[i].end()
+                            ? nullptr
+                            : std::get_if<umm::LangAlt>(&name->second.data);
+      if (!alt || alt->find("x-default") == alt->end() ||
+          alt->at("x-default") != expected[i]) {
+        return fail("personShown name differs from canonical name");
+      }
+    }
+    if (selective && !read.value().dumpAll().empty()) {
+      return fail("selective region upcast must not retain base entries");
+    }
+  }
+  const auto copy = work_dir() / (std::string(fixture) + "-" + backend + ".jpg");
+  std::filesystem::copy_file(path, copy, std::filesystem::copy_options::overwrite_existing);
+  umm::CastOptions cast_options;
+  cast_options.groups = {"regionsPeople"};
+  cast_options.dry_run = false;
+  const auto casted = umm::cast(copy, umm::CastDirection::up, cast_options);
+  if (!casted.ok() || !casted.value().metadata.personShown()) {
+    return fail("explicit regionsPeople cast must expose names through personShown");
+  }
+  const auto after = umm::read(copy, umm::ReadOptions{.backend = backend});
+  if (!after.ok()) return fail("read explicit region cast output");
+  auto region_entries = [](const umm::Metadata& metadata) {
+    std::vector<std::pair<std::string, std::string>> entries;
+    for (const auto& entry : metadata.dumpAll()) {
+      if (entry.key.key.rfind("Xmp.mwg-rs.Regions", 0) == 0 ||
+          entry.key.key.rfind("Xmp.MP.RegionInfo", 0) == 0) {
+        entries.emplace_back(entry.key.key, entry.value);
+      }
+    }
+    return entries;
+  };
+  if (region_entries(plain.value()).empty() ||
+      region_entries(plain.value()) != region_entries(after.value())) {
+    return fail("explicit cast must preserve the region source");
+  }
+  if (file_bytes(path) != before) return fail("region upcast modified the file");
+  return 0;
+}
+
+int check_selective_region_previews() {
+  const std::vector<std::filesystem::path> paths = {
+      raw_stem("jpeg", "mwg-people-regions", ".jpg"),
+      raw_stem("jpeg", "microsoft-people-regions", ".jpg")};
+  const std::vector<std::string> previews = {"Alice; Bob", "Carol; Dave"};
+  constexpr auto target = "iptc.photo.personShownInTheImage";
+  auto candidate = [](const umm::Metadata& metadata) -> const umm::CastCandidate* {
+    for (const auto& item : metadata.castCandidates()) {
+      if (item.group == "regionsPeople" && item.direction == umm::CastDirection::up) {
+        return &item;
+      }
+    }
+    return nullptr;
+  };
+  umm::ReadOptions options;
+  options.backend = "exiftool";
+  options.merge_sidecar = false;
+  options.report_casts = true;
+  std::vector<umm::CastCandidate> expected;
+  std::vector<umm::Value> expected_values;
+  for (std::size_t i = 0; i < paths.size(); ++i) {
+    const auto full = umm::read(paths[i], options);
+    if (!full.ok() || !candidate(full.value()) || !full.value().get(target)) {
+      return fail("full region preview fixture");
+    }
+    expected.push_back(*candidate(full.value()));
+    expected_values.push_back(full.value().get(target)->value);
+    if (expected.back().source_preview != previews[i] ||
+        expected.back().status != umm::CastStatus::can_cast) {
+      return fail("full region preview content");
+    }
+  }
+  options.properties = std::vector<std::string>{target};
+  auto check = [&](const umm::Result<umm::Metadata>& result, std::size_t i) {
+    if (!result.ok() || !candidate(result.value()) ||
+        *candidate(result.value()) != expected[i] || !result.value().get(target) ||
+        result.value().get(target)->value != expected_values[i] ||
+        !result.value().dumpAll().empty() || !result.value().dumpUnmapped().empty() ||
+        result.value().get("iptc.photo.creator")) {
+      return false;
+    }
+    return true;
+  };
+  for (bool empty_upcast : {false, true}) {
+    if (empty_upcast) options.upcast = std::vector<std::string>{};
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+      const auto bytes = file_bytes(paths[i]);
+      if (!check(umm::read(paths[i], options), i) ||
+          !check(umm::read(std::as_bytes(std::span(bytes)), options), i)) {
+        return fail("selective path or bytes region preview");
+      }
+    }
+    std::size_t count = 0;
+    bool matched = true;
+    const auto batch = umm::readMany(
+        paths, options, [&](const auto& path, umm::Result<umm::Metadata> result) {
+          if (count >= paths.size() || path != paths[count] || !check(result, count)) {
+            matched = false;
+          }
+          ++count;
+        });
+    if (!batch.ok() || !matched || count != paths.size()) {
+      return fail("selective batch region preview");
+    }
+  }
+  options.properties = std::vector<std::string>{"iptc.photo.creator"};
+  const auto unrelated = umm::read(paths[0], options);
+  if (!unrelated.ok() || !candidate(unrelated.value()) ||
+      candidate(unrelated.value())->source_preview != previews[0] ||
+      !candidate(unrelated.value())->target_preview.empty() ||
+      unrelated.value().get(target) || !unrelated.value().dumpAll().empty()) {
+    return fail("unrelated selective property must not be reconciled");
+  }
+  options.report_casts = false;
+  const auto no_report = umm::read(paths[0], options);
+  if (!no_report.ok() || !no_report.value().castCandidates().empty() ||
+      no_report.value().get(target)) {
+    return fail("disabled report must not apply or report region casts");
+  }
+  return 0;
+}
+
+int check_region_carriers(const char* backend) {
+  const auto jpeg = work_dir() / (std::string("regions-carriers-") + backend + ".jpg");
+  std::filesystem::copy_file(raw_jpeg("mwg-people-regions.jpg"), jpeg,
+                             std::filesystem::copy_options::overwrite_existing);
+  const auto sidecar = umm::sidecarPath(jpeg);
+  {
+    std::ofstream out(sidecar, std::ios::binary | std::ios::trunc);
+    out << R"XML(<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/">
+<mwg-rs:Regions rdf:parseType="Resource"><mwg-rs:RegionList><rdf:Bag>
+<rdf:li rdf:parseType="Resource"><mwg-rs:Name>Leaked name</mwg-rs:Name></rdf:li>
+<rdf:li rdf:parseType="Resource"><mwg-rs:Name>Sidecar face</mwg-rs:Name><mwg-rs:Type>Face</mwg-rs:Type></rdf:li>
+<rdf:li rdf:parseType="Resource"><mwg-rs:Name>Sidecar pet</mwg-rs:Name><mwg-rs:Type>Pet</mwg-rs:Type></rdf:li>
+</rdf:Bag></mwg-rs:RegionList></mwg-rs:Regions>
+</rdf:Description></rdf:RDF></x:xmpmeta>)XML";
+    if (!out) return fail("write region sidecar");
+  }
+  const std::vector<std::string> expected = {"Alice", "Existing", "Bob", "Sidecar face"};
+  umm::ReadOptions options;
+  options.backend = backend;
+  options.report_casts = true;
+  options.upcast = std::vector<std::string>{"regionsPeople"};
+  for (const bool selective : {false, true}) {
+    if (selective) options.properties = std::vector<std::string>{"iptc.photo.personShownInTheImage"};
+    const auto read = umm::read(jpeg, options);
+    if (!read.ok()) {
+      std::fprintf(stderr, "region carrier read %s: %s\n", backend,
+                   read.error().message.c_str());
+      return 1;
+    }
+    const auto property = read.value().get("iptc.photo.personShownInTheImage");
+    const auto* names =
+        property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+    if (!names || *names != expected) return fail("region carrier mixing on read");
+    for (const auto& source : property->sources) {
+      if (source.container == "cast:regionsPeople" &&
+          source.base_key.find("RegionList[3]") != std::string::npos) {
+        return fail("non-face provenance on read");
+      }
+    }
+  }
+  umm::CastOptions cast_options;
+  cast_options.groups = {"regionsPeople"};
+  const auto preview = umm::cast(jpeg, umm::CastDirection::up, cast_options);
+  if (!preview.ok() || preview.value().candidates.size() != 1 ||
+      preview.value().candidates[0].source_preview != "Alice; Bob; Sidecar face") {
+    return fail("region carrier mixing in cast preview");
+  }
+  const auto description = umm::describe("iptc.photo.personShownInTheImage", jpeg);
+  if (!description.ok()) return fail("describe region carrier fixture");
+  bool found = false;
+  for (const auto& property : description.value().properties) {
+    for (const auto& candidate : property.layers.cast_groups) {
+      if (candidate.group == "regionsPeople") {
+        found = true;
+        if (candidate.source_preview != "Alice; Bob; Sidecar face") {
+          return fail("region carrier mixing in describe");
+        }
+      }
+    }
+  }
+  if (!found) return fail("describe missing regionsPeople candidate");
+  cast_options.dry_run = false;
+  const auto applied = umm::cast(jpeg, umm::CastDirection::up, cast_options);
+  if (!applied.ok()) return fail("apply region carrier cast");
+  const auto property = applied.value().metadata.get("iptc.photo.personShownInTheImage");
+  const auto* names =
+      property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+  if (!names || *names != expected) return fail("region carrier mixing in applied cast");
+  std::filesystem::remove(sidecar);
+  return 0;
+}
+
 int check_user_data(const char* backend) {
   if (std::string(backend) != "exiftool") {
     return 0;
@@ -574,6 +1086,7 @@ int check_user_data(const char* backend) {
   const auto before = file_bytes(path);
   umm::ReadOptions options;
   options.backend = backend;
+  options.report_casts = true;
   options.upcast = std::vector<std::string>{"quickTimeUserData"};
   const auto read = umm::read(path, options);
   if (!read.ok()) {
@@ -599,6 +1112,15 @@ int check_user_data(const char* backend) {
   const auto* people = as_structs(creator);
   if (!people || people->size() != 1) {
     return fail("user data artist");
+  }
+  bool listed = false;
+  for (const umm::CastCandidate& candidate : read.value().castCandidates()) {
+    if (candidate.group == "quickTimeUserData") {
+      listed = true;
+    }
+  }
+  if (!listed) {
+    return fail("castCandidates must list quickTimeUserData");
   }
   const auto mp4 = umm::read(raw_stem("video", "user-data", ".mp4"), options);
   if (!mp4.ok() || lang_default(mp4.value().get("iptc.video.title")) != "UD title") {
@@ -724,12 +1246,18 @@ int main() {
   }
   if (check_rejected() != 0 || check_iphone("exiftool") != 0 ||
       check_gopro("exiftool") != 0 || check_selective("exiftool") != 0 ||
+      check_capture_companions() != 0 ||
+      check_location_roles() != 0 ||
       check_write_follows("exiftool") != 0 ||
       check_technical("exiftool") != 0 || check_exiv2_gap() != 0 ||
       check_windows_xp("exiftool") != 0 || check_windows_xp_kept("exiftool") != 0 ||
       check_windows_xp_selective("exiftool") != 0 ||
       check_png_text("exiftool") != 0 || check_user_data("exiftool") != 0 ||
       check_hierarchical_keywords("exiftool") != 0 ||
+      check_people_regions("exiftool", "mwg-people-regions", {"Alice", "Existing", "Bob"}) != 0 ||
+      check_people_regions("exiftool", "microsoft-people-regions", {"Carol", "Existing", "Dave"}) != 0 ||
+      check_selective_region_previews() != 0 ||
+      check_region_carriers("exiftool") != 0 ||
       check_write_sync_policy("exiftool") != 0) {
     return 1;
   }
@@ -738,6 +1266,9 @@ int main() {
     if (check_windows_xp("exiv2") != 0 || check_windows_xp_kept("exiv2") != 0 ||
         check_windows_xp_selective("exiv2") != 0 || check_png_text("exiv2") != 0 ||
         check_hierarchical_keywords("exiv2") != 0 ||
+        check_people_regions("exiv2", "mwg-people-regions", {"Alice", "Existing", "Bob"}) != 0 ||
+        check_people_regions("exiv2", "microsoft-people-regions", {"Carol", "Existing", "Dave"}) != 0 ||
+        check_region_carriers("exiv2") != 0 ||
         check_write_sync_policy("exiv2") != 0 ||
         check_exiv2_text_gaps() != 0) {
       return 1;

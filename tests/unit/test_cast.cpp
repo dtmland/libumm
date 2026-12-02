@@ -47,6 +47,111 @@ bool has_note(const umm::CastCandidate& candidate, std::string_view needle) {
 int main() {
   {
     umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::photo);
+    metadata.assignBase({
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Name", "Alice"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Type", "Face"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Name", "Pet"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Type", "Pet"),
+        entry("Xmp", "Xmp.MP.RegionInfo/MPRI:Regions[1]/MPReg:PersonDisplayName", "Bob"),
+    });
+    umm::Structure existing;
+    existing.emplace("name", umm::Value{umm::LangAlt{{"x-default", "Alice"}}});
+    existing.emplace("identifier", umm::Value{std::string{"urn:person:alice"}});
+    if (!metadata.set("iptc.photo.personShownInTheImageWithDetails",
+                      umm::Value{std::vector<umm::Structure>{existing}}).ok()) {
+      return fail("set detailed person");
+    }
+    umm::CastOptions options;
+    options.groups = {"regionsPeople"};
+    auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "JPEG", nullptr);
+    const auto* candidate = find_group(preview, "regionsPeople");
+    if (!candidate || candidate->status != umm::CastStatus::can_cast) {
+      return fail("flattened regions preview without root");
+    }
+    umm::internal::apply_cast_candidates(metadata, preview, options, nullptr);
+    umm::internal::record_upcast_provenance(metadata, *candidate, "exiv2");
+    const auto property = metadata.get("iptc.photo.personShownInTheImage");
+    const auto* names =
+        property ? std::get_if<std::vector<std::string>>(&property->value.data) : nullptr;
+    const auto people_value = metadata.personShown();
+    const auto* people = people_value
+        ? std::get_if<std::vector<umm::Structure>>(&people_value->value.data) : nullptr;
+    if (!names || *names != std::vector<std::string>{"Alice", "Bob"} ||
+        property->sources.empty() || !people || people->size() != 2 ||
+        (*people)[0] != existing) {
+      return fail("flattened region names, provenance, or detailed person preservation");
+    }
+    for (const auto& source : property->sources) {
+      if (source.base_key.find("RegionList[2]") != std::string::npos) {
+        return fail("non-face regions must not contribute provenance");
+      }
+    }
+    auto conflicted = *property;
+    conflicted.resolution = umm::Resolution::conflict;
+    if (!metadata.set("iptc.photo.personShownInTheImage", conflicted).ok() ||
+        !metadata.personShown() ||
+        metadata.personShown()->resolution != umm::Resolution::conflict) {
+      return fail("personShown must retain flat-name conflicts alongside details");
+    }
+    const auto equal = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "JPEG", nullptr);
+    const auto* equal_candidate = find_group(equal, "regionsPeople");
+    if (!equal_candidate || equal_candidate->status != umm::CastStatus::equal) {
+      return fail("existing region names must be equal, not require force");
+    }
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    if (find_group(umm::internal::evaluate_casts(
+                       metadata, umm::CastDirection::up, options, "MP4", nullptr),
+                   "regionsPeople")) {
+      return fail("regionsPeople must not apply to video");
+    }
+  }
+  {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::photo);
+    umm::BaseDocument embedded;
+    embedded.entries = {
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Type", "Face"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Name", "Embedded"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Name", "Accepted"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Type", "Face"),
+    };
+    umm::BaseDocument sidecar;
+    sidecar.entries = {
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Name", "Sidecar"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[2]/mwg-rs:Type", "Face"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Name", "Pet"),
+        entry("Xmp", "Xmp.mwg-rs.Regions/mwg-rs:RegionList[3]/mwg-rs:Type", "Pet"),
+    };
+    auto combined = embedded.entries;
+    combined.insert(combined.end(), sidecar.entries.begin(), sidecar.entries.end());
+    metadata.assignBase(std::move(combined));
+    const umm::internal::CastCarriers carriers{&embedded, &sidecar};
+    umm::internal::flag_cast_sources(metadata);
+    umm::CastOptions options;
+    options.groups = {"regionsPeople"};
+    auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "JPEG", nullptr, &carriers);
+    const auto* candidate = find_group(preview, "regionsPeople");
+    if (!candidate || candidate->source_preview != "Accepted") {
+      return fail("flattened region fields must match within their own carrier");
+    }
+    umm::internal::apply_cast_candidates(metadata, preview, options, nullptr, &carriers);
+    umm::internal::record_upcast_provenance(metadata, *candidate, "exiv2", &carriers);
+    const auto property = metadata.get("iptc.photo.personShownInTheImage");
+    if (!property || property->sources.size() != 2) {
+      return fail("only accepted flattened name and type should supply provenance");
+    }
+    for (const auto& source : property->sources) {
+      if (source.base_key.find("RegionList[3]") == std::string::npos) {
+        return fail("rejected carrier entries must not supply provenance");
+      }
+    }
+  }
+  {
+    umm::Metadata metadata;
     metadata.setMediaDomain(umm::MediaDomain::video);
     metadata.assignBase({entry("QuickTime", "QuickTime.CreateDate",
                                "2020:01:02 03:04:05")});
@@ -192,6 +297,173 @@ int main() {
     if (!needs || needs->status != umm::CastStatus::needs_force ||
         !has_note(*needs, "H3")) {
       return fail("H3 merge never appends");
+    }
+  }
+
+  for (const std::string role : {"", "0", "1", "2", " ", "invalid", "0junk", "0.5",
+                                 "4294967296"}) {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    auto entries = std::vector<umm::BaseEntry>{
+        entry("QuickTime", "QuickTime.Keys.location.ISO6709", "+37.0-122.0/"),
+        entry("ExifTool", "ExifTool.Composite.GPSLatitude", "37"),
+        entry("ExifTool", "ExifTool.Composite.GPSLongitude", "-122")};
+    if (!role.empty()) {
+      entries.push_back(entry("QuickTime", "QuickTime.Keys.location.role", role));
+    }
+    metadata.assignBase(entries);
+    if (metadata.dumpValue({"QuickTime", "QuickTime.Keys.GPSCoordinates"}) !=
+        std::optional<std::string>{"+37.0-122.0/"}) {
+      return fail("legacy Keys GPS lookup alias");
+    }
+    auto legacy = entries;
+    legacy.push_back(
+        entry("QuickTime", "QuickTime.Keys.GPSCoordinates", "+10+20/"));
+    metadata.assignBase(legacy);
+    if (metadata.dumpValue({"QuickTime", "QuickTime.Keys.GPSCoordinates"}) !=
+        std::optional<std::string>{"+10+20/"}) {
+      return fail("exact legacy lookup must precede alias fallback");
+    }
+    metadata.assignBase(entries);
+    const bool shooting = role.empty() || role == "0";
+    umm::CastOptions options;
+    options.groups = {"capturePosition"};
+    auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "MOV", nullptr);
+    const auto* pos = find_group(preview, "capturePosition");
+    if (shooting != (pos != nullptr)) {
+      return fail("Composite GPS cannot bypass nonshooting or invalid Keys role");
+    }
+    for (const std::string loci_role : {"shooting", "real", "fictional",
+                                       "unknown(9)", "invalid"}) {
+      auto with_loci = entries;
+      with_loci.push_back(entry("ExifTool", "ExifTool.UserData.LocationInformation",
+          "Independent Role=" + loci_role +
+          " Lat=37 Lon=-122 Alt=5 Body=Earth Notes="));
+      metadata.assignBase(with_loci);
+      preview = umm::internal::evaluate_casts(
+          metadata, umm::CastDirection::up, options, "MOV", nullptr);
+      pos = find_group(preview, "capturePosition");
+      if ((shooting || loci_role == "shooting") != (pos != nullptr)) {
+        return fail("loci role must be independent of Keys and Composite equality");
+      }
+      if (!shooting && loci_role == "shooting") {
+        if (pos->source_id != "ExifTool.UserData.LocationInformation") {
+          return fail("loci source identity");
+        }
+        umm::internal::apply_cast_candidates(metadata, preview, options, nullptr);
+        umm::internal::record_upcast_provenance(metadata, *pos, "exiftool");
+        const auto shot = metadata.get("iptc.video.locationShot");
+        if (!shot || shot->sources.size() != 1 ||
+            shot->sources.front().base_key != pos->source_id) {
+          return fail("loci provenance must not include rejected Keys or Composite");
+        }
+        (void)metadata.remove("iptc.video.locationShot");
+      }
+    }
+    metadata.assignBase(entries);
+    umm::Structure gps{{"gpsLatitude", umm::Value{10.0}},
+                       {"gpsLongitude", umm::Value{20.0}}};
+    (void)metadata.set("iptc.video.locationShot",
+                      umm::Value{std::vector<umm::Structure>{gps}});
+    options.force = true;
+    preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::down, options, "MOV", nullptr);
+    umm::BaseChanges extra;
+    umm::internal::apply_cast_candidates(metadata, preview, options, &extra);
+    if (extra.upserts.size() != (shooting ? 2 : 1) ||
+        extra.upserts.back().key.key != "QuickTime.UserData.GPSCoordinates") {
+      return fail("downcast must preserve nonshooting/invalid Keys even with force");
+    }
+  }
+
+  for (const std::string value : {
+           "Place Role=shooting Lat=30junk Lon=20 Alt=5 Body=Earth Notes=",
+           "Place Role=shooting Lat=999 Lon=20 Alt=5 Body=Earth Notes=",
+           "Place Role=shooting Lat=30 Lon=20 Alt=5 Body=Moon Notes=",
+           "Name Role=shooting Lat=30 Lon=20 Alt=5 Body=Earth Notes= "
+           "Role=real Lat=10 Lon=10 Alt=0 Body=Earth Notes=",
+           "Place Role=shooting Lat=30 Lon=20 Alt=5 Body=Earth Notes= Role=real"}) {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    metadata.assignBase({
+        entry("ExifTool", "ExifTool.UserData.LocationInformation", value)});
+    umm::CastOptions options;
+    options.groups = {"capturePosition"};
+    const auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "MOV", nullptr);
+    if (find_group(preview, "capturePosition")) {
+      return fail("malformed or ambiguous loci must fail closed");
+    }
+  }
+
+  {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    metadata.assignBase({
+        entry("QuickTime", "QuickTime.Keys.location.ISO6709", "+10+20/"),
+        entry("QuickTime", "QuickTime.Keys.location.role", ""),
+        entry("ExifTool", "ExifTool.Composite.GPSLatitude", "10"),
+        entry("ExifTool", "ExifTool.Composite.GPSLongitude", "20")});
+    umm::CastOptions options;
+    options.groups = {"capturePosition"};
+    auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "MOV", nullptr);
+    if (find_group(preview, "capturePosition")) {
+      return fail("explicit empty Keys role is not absent");
+    }
+    umm::Structure gps{{"gpsLatitude", umm::Value{10.0}},
+                       {"gpsLongitude", umm::Value{20.0}}};
+    (void)metadata.set("iptc.video.locationShot",
+                      umm::Value{std::vector<umm::Structure>{gps}});
+    metadata.assignBase({
+        entry("QuickTime", "QuickTime.Keys.location.ISO6709", "+10+20/"),
+        entry("QuickTime", "QuickTime.UserData.GPSCoordinates", "+30+40/")});
+    preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::down, options, "MOV", nullptr);
+    const auto* pos = find_group(preview, "capturePosition");
+    if (!pos || pos->status != umm::CastStatus::needs_force) {
+      return fail("equal Keys must not conceal conflicting UserData");
+    }
+    metadata.assignBase({
+        entry("QuickTime", "QuickTime.Keys.location.ISO6709", "+10+20/")});
+    preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::down, options, "MOV", nullptr);
+    pos = find_group(preview, "capturePosition");
+    if (!pos || pos->status != umm::CastStatus::can_cast) {
+      return fail("equal Keys must not suppress missing UserData");
+    }
+  }
+
+  {
+    umm::Metadata metadata;
+    metadata.setMediaDomain(umm::MediaDomain::video);
+    metadata.assignBase({
+        entry("QuickTime", "QuickTime.Keys.location.ISO6709", "+37.0-122.0/"),
+        entry("QuickTime", "QuickTime.Keys.location.role", "1"),
+        entry("QuickTime", "QuickTime.UserData.GPSCoordinates", "+10.0+20.0/"),
+        entry("Exif", "Exif.GPSInfo.GPSLatitude", "30"),
+        entry("Exif", "Exif.GPSInfo.GPSLongitude", "40")});
+    umm::CastOptions options;
+    options.groups = {"capturePosition"};
+    auto preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "MOV", nullptr);
+    const auto* pos = find_group(preview, "capturePosition");
+    if (!pos || pos->source_id != "QuickTime.UserData.GPSCoordinates" ||
+        !has_note(*pos, "H18")) {
+      return fail("nonzero role must skip Keys but allow independent UserData");
+    }
+    metadata.assignBase({
+        entry("QuickTime", "QuickTime.Keys.location.ISO6709", "+37.0-122.0/"),
+        entry("QuickTime", "QuickTime.Keys.location.role", "2"),
+        entry("Exif", "Exif.GPSInfo.GPSLatitude", "30"),
+        entry("Exif", "Exif.GPSInfo.GPSLongitude", "40")});
+    preview = umm::internal::evaluate_casts(
+        metadata, umm::CastDirection::up, options, "MOV", nullptr);
+    pos = find_group(preview, "capturePosition");
+    if (!pos || pos->source_id != "Exif.GPSInfo.GPSLatitude" ||
+        !has_note(*pos, "H18")) {
+      return fail("nonzero role must allow independent EXIF GPS");
     }
   }
 

@@ -144,6 +144,17 @@ IGNORE_JSON_PREFIXES = (
 )
 IGNORE_JSON_KEYS = ("ItemList:Encoder",)
 
+IGNORE_JSON_KEYS_BY_FIXTURE = {
+    "read-only/asf/sample.asf": ("ASF:FileLength",),
+}
+
+FFMPEG_MUXER_KEYS = {
+    "read-only/mkv/sample.mkv": ("Matroska:Encoder", "Info:MuxingApp", "Info:WritingApp"),
+    "read-only/avi/sample.avi": ("RIFF:Software",),
+    "read-only/wav/sample.wav": ("RIFF:Software",),
+    "read-only/asf/sample.asf": ("ASF:EncodingSettings",),
+}
+
 
 def nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
@@ -259,17 +270,76 @@ def exiftool_json(perl: str, script: str, path: Path) -> dict:
     return payload[0]
 
 
-def comparable_metadata(record: dict) -> dict:
+def comparable_metadata(record: dict, relpath: str) -> dict:
     return {
-        key: value
+        key: (
+            "Lavf<version>"
+            if key in FFMPEG_MUXER_KEYS.get(relpath, ())
+            and isinstance(value, str)
+            and re.fullmatch(r"Lavf\d+(?:\.\d+)+", value)
+            else value
+        )
         for key, value in record.items()
         if key not in IGNORE_JSON_KEYS
+        and key not in IGNORE_JSON_KEYS_BY_FIXTURE.get(relpath, ())
         and not any(key == prefix or key.startswith(prefix) for prefix in IGNORE_JSON_PREFIXES)
         and not key.startswith("File:")
     }
 
 
 class TestFixtureCorpus(unittest.TestCase):
+    def test_asf_file_length_is_not_metadata_equivalence(self) -> None:
+        committed = {"ASF:FileLength": 4301, "XMP-dc:Title": "Embedded title"}
+        regenerated = {"ASF:FileLength": 4298, "XMP-dc:Title": "Embedded title"}
+        self.assertEqual(
+            comparable_metadata(committed, "read-only/asf/sample.asf"),
+            comparable_metadata(regenerated, "read-only/asf/sample.asf"),
+        )
+        self.assertNotEqual(
+            comparable_metadata(committed, "read-only/asf/sample.asf"),
+            comparable_metadata(
+                {"ASF:FileLength": 4298, "XMP-dc:Title": "Changed"},
+                "read-only/asf/sample.asf",
+            ),
+        )
+        self.assertNotEqual(
+            comparable_metadata(committed, "read-only/mkv/sample.mkv"),
+            comparable_metadata(regenerated, "read-only/mkv/sample.mkv"),
+        )
+
+    def test_comparison_normalizes_only_fixture_muxer_versions(self) -> None:
+        for relpath, keys in FFMPEG_MUXER_KEYS.items():
+            for key in keys:
+                with self.subTest(relpath=relpath, key=key):
+                    left = {key: "Lavf60.16.100", "XMP-dc:Title": "Embedded title"}
+                    right = {key: "Lavf63.1.102", "XMP-dc:Title": "Embedded title"}
+                    self.assertEqual(
+                        comparable_metadata(left, relpath),
+                        comparable_metadata(right, relpath),
+                    )
+                    self.assertNotEqual(
+                        comparable_metadata(left, relpath),
+                        comparable_metadata(
+                            {key: "Other muxer", "XMP-dc:Title": "Embedded title"},
+                            relpath,
+                        ),
+                    )
+                    self.assertNotEqual(
+                        comparable_metadata(left, relpath),
+                        comparable_metadata({"XMP-dc:Title": "Embedded title"}, relpath),
+                    )
+                    self.assertNotEqual(
+                        comparable_metadata(left, relpath),
+                        comparable_metadata(
+                            {key: "Lavf63.1.102", "XMP-dc:Title": "Changed"},
+                            relpath,
+                        ),
+                    )
+                    self.assertNotEqual(
+                        comparable_metadata(left, "another-file"),
+                        comparable_metadata(right, "another-file"),
+                    )
+
     def test_required_generator_files_exist(self) -> None:
         for path in (
             GENERATOR,
@@ -550,6 +620,14 @@ class TestFixtureCorpus(unittest.TestCase):
                 self.assertEqual(brand, b"qt  ", f"{relpath} brand is not qt")
             else:
                 self.assertNotEqual(brand, b"qt  ", f"{relpath} should not be MOV brand")
+
+    def test_read_only_types_and_sidecars_present(self) -> None:
+        entries = parse_manifest(MANIFEST.read_text(encoding="utf-8"))
+        for kind in ("bmp", "mkv", "avi", "wav", "asf"):
+            for name in (f"sample.{kind}", "sample.xmp"):
+                relpath = f"read-only/{kind}/{name}"
+                self.assertIn(relpath, entries)
+                self.assertTrue((FIXTURES / relpath).is_file())
 
     def test_avif_matrix_is_present(self) -> None:
         text = MANIFEST.read_text(encoding="utf-8")
@@ -932,10 +1010,10 @@ class TestFixtureExifTool(unittest.TestCase):
                     self.assertEqual(committed.read_bytes(), generated.read_bytes())
                     continue
                 left = comparable_metadata(
-                    exiftool_json(self.perl, self.script, committed)
+                    exiftool_json(self.perl, self.script, committed), relpath
                 )
                 right = comparable_metadata(
-                    exiftool_json(self.perl, self.script, generated)
+                    exiftool_json(self.perl, self.script, generated), relpath
                 )
                 self.assertEqual(left, right, relpath)
 

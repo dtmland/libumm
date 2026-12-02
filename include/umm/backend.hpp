@@ -40,8 +40,8 @@
 // adapter-specific key ExifTool.<Group1>.<Tag>. File/ExifTool groups are
 // omitted (not stored metadata), except File:ImageWidth and File:ImageHeight,
 // which become BaseDocument::intrinsics PixelWidth/PixelHeight (F11). Composite
-// is omitted except GPS (when the GPS IFD copy is dropped) and Rotation
-// (video display matrix; F10).
+// GPS and Rotation are retained as ExifTool.Composite.* derived diagnostics,
+// never relabeled as stored EXIF GPS or used as capturePosition sources.
 //
 // Error mapping: missing/unreadable files -> io_*; unrecognized, truncated,
 // or corrupt containers -> format_*; thrown backend diagnostics ->
@@ -111,6 +111,10 @@ class Backend {
 
   // Read every base entry the backend can see. Errors map to umm::Error;
   // backend exceptions/diagnostics never escape (decision M1).
+  // Exiv2 HEIC/HEIF reads return unsupported_capability: some BMFF item
+  // layouts silently lose embedded EXIF/XMP. This is a conservative type-wide
+  // restriction, not detection of affected layouts. Use ExifTool instead.
+  // The same restriction applies to buffer and multi-file reads.
   virtual Result<BaseDocument> readBase(const std::filesystem::path& media) = 0;
 
   // Read every base entry from an in-memory buffer (session 75, decision U5).

@@ -78,6 +78,8 @@ PURPOSES = {
     "jpeg/hierarchical-keywords.jpg": (
         "Lightroom lr:hierarchicalSubject plus flat dc:subject for the hierarchicalKeywords union upcast"
     ),
+    "jpeg/mwg-people-regions.jpg": "MWG face and non-face regions with existing IPTC person names",
+    "jpeg/microsoft-people-regions.jpg": "Microsoft people regions with existing IPTC person names",
     "jpeg/windows-xp-kept.jpg": (
         "XMP title differs from XPTitle so title stays needs_force while description fills"
     ),
@@ -198,6 +200,12 @@ PURPOSES = {
     "tracks/malformed.gpx": "GPX with a non-numeric lat — format_corrupt",
     "tracks/malformed.nmea": "NMEA with bad checksums and no usable positions",
 }
+
+for _type in ("bmp", "mkv", "avi", "wav", "asf"):
+    PURPOSES[f"read-only/{_type}/sample.{_type}"] = (
+        "Read-only container; AVI, WAV and ASF include embedded XMP"
+    )
+    PURPOSES[f"read-only/{_type}/sample.xmp"] = "Paired XMP sidecar"
 
 TRACK_FILES = (
     "tracks/straight.gpx",
@@ -775,6 +783,59 @@ def make_video(
             logical_command(rel_args(write_tags(tool, dest, tags), output_dir))
         )
     return commands
+
+
+def make_read_only_fixtures(ffmpeg: str, output_dir: Path) -> list[tuple[str, list[str]]]:
+    packet = (
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+        b'<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        b'<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        b'<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Embedded title'
+        b'</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta>'
+    )
+    entries = []
+    for kind in ("bmp", "mkv", "avi", "wav", "asf"):
+        folder = output_dir / "read-only" / kind
+        folder.mkdir(parents=True, exist_ok=True)
+        media = folder / f"sample.{kind}"
+        args = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi"]
+        if kind == "wav":
+            args += ["-i", "anullsrc=r=8000:cl=mono", "-t", "0.1",
+                     "-c:a", "pcm_s16le"]
+        else:
+            args += ["-i", "color=c=gray:s=16x16:r=10", "-t", "0.1",
+                     "-an", "-c:v", "bmp" if kind == "bmp" else "mpeg4"]
+            if kind == "bmp":
+                args += ["-frames:v", "1"]
+        args.append(str(media))
+        result = subprocess.run(args, capture_output=True, check=False)
+        if result.returncode:
+            raise GeneratorError(result.stderr.decode("utf-8", errors="replace"))
+        if kind in ("avi", "wav"):
+            data = bytearray(media.read_bytes())
+            data += b"_PMX" + struct.pack("<I", len(packet)) + packet
+            if len(packet) % 2:
+                data += b"\0"
+            struct.pack_into("<I", data, 4, len(data) - 8)
+            media.write_bytes(data)
+        elif kind == "asf":
+            data = bytearray(media.read_bytes())
+            header_size = struct.unpack_from("<Q", data, 16)[0]
+            guid = bytes.fromhex("cbcf7abea997e8429c71999491e3afac")
+            obj = guid + struct.pack("<Q", len(packet) + 24) + packet
+            data[header_size:header_size] = obj
+            struct.pack_into("<Q", data, 70, len(data))
+            media.write_bytes(data)
+        sidecar = folder / "sample.xmp"
+        sidecar.write_bytes(packet.replace(b"Embedded title", b"Sidecar title"))
+        media_rel = media.relative_to(output_dir).as_posix()
+        sidecar_rel = sidecar.relative_to(output_dir).as_posix()
+        commands = [" ".join(["ffmpeg"] + rel_args(args[1:], output_dir))]
+        if kind in ("avi", "wav", "asf"):
+            commands.append("inject XMP using generate.py")
+        entries.append((media_rel, commands))
+        entries.append((sidecar_rel, ["write XMP using generate.py"]))
+    return entries
 
 
 def write_manifest(
@@ -1677,6 +1738,30 @@ def generate(
         ),
     )
     add(
+        "jpeg/mwg-people-regions.jpg",
+        make_jpeg(
+            tool, base, output_dir / "jpeg/mwg-people-regions.jpg",
+            [
+                ("XMP-iptcExt:PersonInImage", "Alice"),
+                ("XMP-iptcExt:PersonInImage", "Existing"),
+                ("XMP-mwg-rs:RegionInfo",
+                 "{RegionList=[{Name=Alice,Type=Face},{Name=Bob,Type=Face},{Name=Pet,Type=Pet},{Name=No type}]}"),
+            ],
+        ),
+    )
+    add(
+        "jpeg/microsoft-people-regions.jpg",
+        make_jpeg(
+            tool, base, output_dir / "jpeg/microsoft-people-regions.jpg",
+            [
+                ("XMP-iptcExt:PersonInImage", "Carol"),
+                ("XMP-iptcExt:PersonInImage", "Existing"),
+                ("XMP-MP:RegionInfoMP",
+                 "{Regions=[{PersonDisplayName=Carol},{PersonDisplayName=Dave},{PersonDisplayName=Dave}]}"),
+            ],
+        ),
+    )
+    add(
         "jpeg/hierarchical-keywords.jpg",
         make_jpeg(
             tool,
@@ -1746,6 +1831,7 @@ def generate(
         ),
     )
 
+    entries.extend(make_read_only_fixtures(ffmpeg, output_dir))
     copy_hand_authored_tracks(output_dir)
     for relpath in TRACK_FILES:
         add(relpath, ["hand-authored (session 25; test-media-plan §4)"])

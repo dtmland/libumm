@@ -12,8 +12,10 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -354,6 +356,49 @@ const umm::LangAlt* as_lang(const umm::PropertyValue& property) {
   return std::get_if<umm::LangAlt>(&property.value.data);
 }
 
+using MakerEntries = std::multiset<std::pair<std::string, std::string>>;
+
+MakerEntries maker_entries(const std::vector<umm::BaseEntry>& entries) {
+  MakerEntries result;
+  for (const auto& entry : entries) {
+    if (entry.key.key.find("MakerNote") != std::string::npos ||
+        entry.key.key.find("Canon") != std::string::npos) {
+      result.emplace(entry.key.key, entry.value);
+    }
+  }
+  return result;
+}
+
+int test_maker_entries() {
+  const std::vector<umm::BaseEntry> before = {
+      {{"Exif", "Exif.Canon.0x0000"}, "", "first"},
+      {{"Exif", "Exif.Canon.0x0000"}, "", "second"},
+      {{"Exif", "Exif.Canon.0x0000"}, "", "second"},
+      {{"Xmp", "Xmp.dc.title"}, "", "unrelated"}};
+  auto after = before;
+  std::swap(after[0], after[1]);
+  after[3].value = "changed";
+  const auto expected = maker_entries(before);
+  if (expected.size() != 3 || maker_entries(after) != expected) {
+    return fail("MakerNote multiset rejected reordered entries");
+  }
+  after.erase(after.begin() + 2);
+  if (maker_entries(after) == expected) {
+    return fail("MakerNote multiset missed a removed duplicate");
+  }
+  after = before;
+  after[1].value = "changed";
+  if (maker_entries(after) == expected) {
+    return fail("MakerNote multiset missed an altered value");
+  }
+  after = before;
+  after.push_back(before[1]);
+  if (maker_entries(after) == expected) {
+    return fail("MakerNote multiset missed an added duplicate");
+  }
+  return 0;
+}
+
 int test_payload(const std::string& backend, const char* folder,
                  const char* ext) {
   const auto file = copy_fixture(raw_stem(folder, "minimal", ext),
@@ -444,14 +489,8 @@ int test_unknown(const std::string& backend) {
     if (!mn_before.ok()) {
       return fail("makernote read before write");
     }
-    std::vector<umm::BaseEntry> maker_entries;
-    for (const auto& entry : mn_before.value().entries) {
-      if (entry.key.key.find("MakerNote") != std::string::npos ||
-          entry.key.key.find("Canon") != std::string::npos) {
-        maker_entries.push_back(entry);
-      }
-    }
-    if (maker_entries.empty()) {
+    const auto maker_before = maker_entries(mn_before.value().entries);
+    if (maker_before.empty()) {
       return fail("makernote sample has no MakerNote tags");
     }
     umm::Metadata extra;
@@ -469,13 +508,16 @@ int test_unknown(const std::string& backend) {
     if (!mn_after.ok()) {
       return fail("makernote read after write");
     }
-    for (const auto& entry : maker_entries) {
-      const auto later = base_value_of(mn_after.value(), entry.key.key);
-      if (!later || *later != entry.value) {
-        std::fprintf(stderr, "MakerNote key altered: %s\n",
-                     entry.key.key.c_str());
-        return fail("makernote tags were altered");
+    const auto maker_after = maker_entries(mn_after.value().entries);
+    if (maker_before != maker_after) {
+      for (const auto& entry : maker_before) {
+        if (maker_before.count(entry) != maker_after.count(entry)) {
+          std::fprintf(stderr, "MakerNote key altered: %s\n",
+                       entry.first.c_str());
+          return fail("makernote tags were altered");
+        }
       }
+      return fail("makernote tags were added");
     }
   }
   return 0;
@@ -2052,6 +2094,9 @@ int check_backend(const std::string& backend,
 }  // namespace
 
 int main() {
+  if (const int rc = test_maker_entries(); rc != 0) {
+    return rc;
+  }
   maybe_configure_exiftool();
   umm::BackendManager& manager = umm::BackendManager::instance();
   std::vector<std::string> available;

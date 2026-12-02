@@ -3,9 +3,11 @@
 #include "core/atomic_write.hpp"
 #include "core/call_context.hpp"
 #include "core/cast.hpp"
+#include "core/media_domain.hpp"
 #include "core/sidecar.hpp"
 #include "core/write_sync.hpp"
 
+#include <algorithm>
 #include <system_error>
 
 namespace umm {
@@ -167,6 +169,13 @@ Result<WriteReport> write(const std::filesystem::path& media,
 
 Result<WriteReport> write(const std::filesystem::path& media,
                           const Metadata& metadata, WriteOptions options) {
+  return internal::write_with_downcast_force(media, metadata, std::move(options),
+                                             false);
+}
+
+Result<WriteReport> internal::write_with_downcast_force(
+    const std::filesystem::path& media, const Metadata& metadata,
+    WriteOptions options, bool force) {
   internal::CallGuard guard(options.cancel, options.deadline);
   if (Result<void> stopped = internal::checkpoint("before_backend");
       !stopped.ok()) {
@@ -201,9 +210,26 @@ Result<WriteReport> write(const std::filesystem::path& media,
     caps = discovered.value();
     file_type = caps->file_type;
   }
+  Metadata downcast_metadata = metadata;
+  const bool capture_downcast =
+      options.downcast
+          ? std::find(options.downcast->begin(), options.downcast->end(),
+                      "capturePosition") != options.downcast->end()
+          : internal::media_domain_from_file_type(file_type) == MediaDomain::video;
+  if (capture_downcast && metadata.get("iptc.video.locationShot") &&
+      decided.method != StorageDecision::Method::sidecar) {
+    // Payloads may be newly constructed or based on an older read. H18 must
+    // protect the destination's current Keys role, not the payload's snapshot.
+    const auto current = backend->readBase(media);
+    if (!current.ok()) {
+      return current.error();
+    }
+    downcast_metadata.assignBase(current.value().entries);
+  }
   internal::merge_base_changes(
       changes, internal::downcast_write_changes(
-                   metadata, options, file_type, caps ? &*caps : nullptr));
+                   downcast_metadata, options, file_type, caps ? &*caps : nullptr,
+                   force));
   changes = filter_changes(std::move(changes), decided.formats);
   const bool mixed = decided.method == StorageDecision::Method::mixed;
   const bool sidecar_write =
@@ -213,6 +239,12 @@ Result<WriteReport> write(const std::filesystem::path& media,
   if (options.dry_run) {
     return report;
   }
+  const auto sidecar_dest = [&] {
+    if (internal::is_xmp_sidecar_path(media)) {
+      return media;
+    }
+    return findSidecar(media).value_or(sidecarPath(media));
+  };
 
   if (mixed) {
     Result<void> embedded =
@@ -230,7 +262,7 @@ Result<WriteReport> write(const std::filesystem::path& media,
       return error;
     }
     Result<void> side =
-        commit_sidecar(*backend, sidecarPath(media), sidecar, options.durable);
+        commit_sidecar(*backend, sidecar_dest(), sidecar, options.durable);
     if (!side.ok()) {
       Error error = side.error();
       if (error.detail.empty()) {
@@ -244,7 +276,7 @@ Result<WriteReport> write(const std::filesystem::path& media,
 
   if (sidecar_write) {
     Result<void> written =
-        commit_sidecar(*backend, sidecarPath(media), changes, options.durable);
+        commit_sidecar(*backend, sidecar_dest(), changes, options.durable);
     if (!written.ok()) {
       return written.error();
     }

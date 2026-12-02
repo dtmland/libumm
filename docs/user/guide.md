@@ -33,6 +33,8 @@ auto report = umm::write("photo.jpg", m);      // atomic, write-synchronized
 - `umm::write` keeps every synchronized representation up to date and replaces files
   atomically (temp file + rename). `WriteOptions::policy` selects embedded vs sidecar
   storage; `dry_run` previews the decision.
+  BMP, MKV, AVI, WAV, and ASF preferred writes use paired XMP sidecars;
+  embedded-only writes are unsupported.
 - `umm::detectConflict` / `umm::merge` / `umm::synchronize` handle disagreeing sources and
   keep embedded and sidecar carriers in agreement.
 - `umm::capabilities` reports, per backend / file type / metadata category, what can be read
@@ -76,8 +78,10 @@ accessors — the accessor names themselves are not property ids.
   base entries it did not reconcile.
 - Sidecar pairing is unchanged: `merge_sidecar` and `sidecar_required` still
   apply.
-- ExifTool is asked only for the tags those ids represent. Exiv2 still parses
-  the file; the saving there is reconcile and dump work.
+- ExifTool is asked for the tags those ids represent and the sources of any
+  requested upcasts. With `report_casts`, it also reads upcast source tags for
+  previews; those previews use only the selectively reconciled canonical values.
+  Exiv2 still parses the file; the saving there is reconcile and dump work.
 - `umm::readMany` streams one result per path, on the calling thread, in input
   order. Per-file errors go to the callback. The return fails only for
   cancellation, a deadline, or argument errors (empty callback, unknown
@@ -150,6 +154,17 @@ write `locationCreated`. Use `umm::cast(..., CastDirection::side)` group
 `locationShownLegacy` to copy them to or from `locationShownInTheImage[0]`
 (MWG maps those IIM/photoshop fields to Location Shown; both are typically
 filled afterwards, unlike capture GPS).
+
+## Face tagging
+
+Write photo regions through `iptc.photo.imageRegion`, using role `Face` and
+person identifiers where appropriate. To read person names from existing MWG
+face regions or Microsoft people regions, opt in with
+`ReadOptions::upcast = {"regionsPeople"}`. This unions names into
+`iptc.photo.personShownInTheImage`, retaining existing names. `personShown()`
+also exposes the cast names as name-only people alongside existing details.
+The source regions are not rewritten or synchronized with IPTC regions; there
+is no standard representation link. Video regions are not planned.
 
 ## Shifting capture times
 
@@ -368,8 +383,9 @@ property id. Getters probe `iptc.photo.*` then `iptc.video.*` and do not need
 
 Photo `locationCreated` / `locationShown` write the Extension Location structs, not
 legacy photoshop/IIM city fields.
-`personShown` uses the WithDetails struct list, not the legacy string-list
-`iptc.photo.personShownInTheImage`.
+On photos, `personShown` uses the WithDetails struct list. If the flat
+`iptc.photo.personShownInTheImage` names have `regionsPeople` cast provenance,
+it also adds missing names as name-only entries, retaining existing details.
 
 The map in `registry/mappings/cross-media-accessors.json` is the source of truth; a
 contract test fails if a non-deferred row lacks a header accessor.
@@ -495,10 +511,10 @@ sequence (`src/core/atomic_write.cpp`).
 
 ## Duplicate detection
 
-`umm::payloadDigest(path)` returns a stable hash of the media essence — the
-pixels or samples — that ignores metadata edits. Two files whose titles,
-keywords, GPS, or other metadata differ but whose picture or video content is
-identical share one digest, which makes it a reliable duplicate-detection key.
+`umm::payloadDigest(path)` hashes selected encoded image or media-sample bytes,
+excluding metadata carriers. It can help identify metadata-only edits, but is
+not a decoded-pixel or perceptual comparison: an equal digest does not prove
+identical rendering, and different encodings of the same image may differ.
 
 ```cpp
 umm::Result<umm::PayloadDigest> digest = umm::payloadDigest("photo.jpg");
@@ -508,9 +524,11 @@ if (digest.ok()) {
 ```
 
 Supported containers are JPEG, PNG, WebP, and MP4/MOV. Other types return
-`ErrorCode::unsupported_capability`; a truncated or malformed file returns
-`ErrorCode::format_corrupt`. The call is backend-free and thread-safe: it does
-not start ExifTool or take a metadata lock, and it never changes the file.
+`ErrorCode::unsupported_capability`; detected structural errors return
+`ErrorCode::format_corrupt`. Detection is not exhaustive: a truncated JPEG scan
+may still produce a digest of its available bytes. The call is backend-free and
+thread-safe: it does not start ExifTool or take a metadata lock, and it never
+changes the file.
 
 `PayloadDigest::scheme` names both the hash and the exact byte-range definition.
 For every supported type libumm hashes the same bytes as ExifTool's
@@ -540,11 +558,12 @@ if (cmp.ok()) {
 }
 ```
 
-Every libumm write on a digest-supported type keeps the essence bytes intact, so
-rewriting metadata and comparing yields `metadata_only`. `payload_unknown` means
-at least one file is a type with no payload digest (for example TIFF), or the two
-digests use different schemes; the `metadata` diff is still filled in those
-cases. Pass `CompareOptions::read` to apply specific `ReadOptions` to both reads.
+When a write changes reconciled metadata without changing the hashed bytes,
+comparing reports `metadata_only`. The tests cover representative writes, not
+every property, backend and supported type. `payload_unknown` means at least
+one file is a type with no payload digest (for example TIFF), or the two digests
+use different schemes; the `metadata` diff is still filled in those cases. Pass
+`CompareOptions::read` to apply specific `ReadOptions` to both reads.
 
 For comparing two in-memory reads without touching the filesystem, call
 `umm::diff(a, b)`. It is pure, backend-free, and thread-safe, and it reports
@@ -566,7 +585,7 @@ least one base key. `propertyAccessAll` returns one row per registry id. Reason 
 | `ok` | The dry-run would write the property. |
 | `unknown_property` | The id is not in the registry. |
 | `backend_unavailable` | The preferred backend that could write this type is not available. `backend` names it. |
-| `container_read_only` | This container has no writable metadata for the property, including via a sidecar. |
+| `container_read_only` | This container has no writable embedded metadata under `embedded_only`, or cannot write the property even via a sidecar. |
 | `policy_forbids_sidecar` | The path is an XMP sidecar and the policy is `embedded_only`. |
 | `policy_requires_sidecar` | Embedded storage cannot hold the property, but a sidecar write would. |
 | `property_read_only` | The property is a one-way cast target (or, later, a technical field). |

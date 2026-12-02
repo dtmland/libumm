@@ -402,6 +402,90 @@ int main() {
   }
 
   {
+    const auto embedded = doc({entry("Xmp", "Xmp.dc.title", "Embedded")});
+    const auto sidecar = doc({entry("Xmp", "Xmp.dc.title", "Sidecar")});
+    for (const std::string type : {"BMP", "MKV", "AVI", "WAV", "ASF",
+                                   "JPEG", "MP4", "ARW"}) {
+      std::vector<umm::ConflictEntry> disagreements;
+      const auto result = umm::internal::reconcile(
+          embedded, "test", &sidecar, type, &disagreements);
+      if (!result.ok() || !result.value().title()) {
+        return fail("sidecar type title missing");
+      }
+      const auto title = *result.value().title();
+      const auto* value = as_lang(title);
+      const bool sidecar_first = type == "BMP" || type == "MKV" ||
+                                 type == "AVI" || type == "WAV" || type == "ASF";
+      if (!value || value->at("x-default") !=
+                        (sidecar_first ? "Sidecar" : "Embedded") ||
+          title.resolution != umm::Resolution::conflict ||
+          title.sources.size() != 2 || disagreements.size() != 1 ||
+          disagreements.front().candidates.size() != 2) {
+        return fail("sidecar type conflict ordering or provenance");
+      }
+      if (disagreements.front().candidates.front().sources.front().container !=
+          (sidecar_first ? "sidecar" : "embedded")) {
+        return fail("sidecar type conflict candidate order");
+      }
+      const auto equal =
+          umm::internal::reconcile(embedded, "test", &embedded, type);
+      const auto equal_title = equal.ok() ? equal.value().title() : std::nullopt;
+      if (!equal_title || equal_title->resolution != umm::Resolution::equivalent ||
+          equal_title->sources.size() != 2) {
+        return fail("sidecar type equivalent values");
+      }
+    }
+  }
+
+  {
+    const auto embedded = doc({entry("Xmp", "Xmp.Iptc4xmpExt.LocationCreated",
+                                     R"({"City":"Paris"})")});
+    const auto sidecar = doc({entry("Xmp", "Xmp.Iptc4xmpExt.LocationCreated",
+                                    R"({"City":"London"})")});
+    for (const std::string type : {"BMP", "JPEG"}) {
+      std::vector<umm::ConflictEntry> disagreements;
+      const auto result = umm::internal::reconcile(
+          embedded, "test", &sidecar, type, &disagreements);
+      const auto location = result.ok() ? result.value().locationCreated()
+                                        : std::nullopt;
+      const auto* fields = location ? location0(*location) : nullptr;
+      const auto city = fields ? fields->find("city") : umm::Structure::const_iterator{};
+      const auto* text = fields && city != fields->end()
+                             ? std::get_if<std::string>(&city->second.data)
+                             : nullptr;
+      if (!location || location->resolution != umm::Resolution::conflict ||
+          !text || *text != (type == "BMP" ? "London" : "Paris") ||
+          location->sources.size() != 2 || disagreements.size() != 1 ||
+          disagreements.front().candidates.size() != 2) {
+        return fail("structured sidecar conflict ordering");
+      }
+    }
+  }
+
+  {
+    const auto embedded = doc({
+        entry("Exif", "Exif.GPSInfo.GPSLatitude", "37.7749"),
+        entry("Exif", "Exif.GPSInfo.GPSLatitudeRef", "N"),
+        entry("Exif", "Exif.GPSInfo.GPSLongitude", "122.4194"),
+        entry("Exif", "Exif.GPSInfo.GPSLongitudeRef", "W"),
+        entry("Xmp", "Xmp.exif.GPSLatitude", "38.0N"),
+        entry("Xmp", "Xmp.exif.GPSLongitude", "123.0W")});
+    const auto sidecar = doc({
+        entry("Xmp", "Xmp.exif.GPSLatitude", "39.0N"),
+        entry("Xmp", "Xmp.exif.GPSLongitude", "124.0W")});
+    const auto result =
+        umm::internal::reconcile(embedded, "test", &sidecar, "BMP");
+    const auto location = result.ok() ? result.value().locationCreated()
+                                      : std::nullopt;
+    const auto* fields = location ? location0(*location) : nullptr;
+    if (!location || location->resolution != umm::Resolution::conflict ||
+        !fields || !field_near(*fields, "gpsLatitude", 37.7749) ||
+        !field_near(*fields, "gpsLongitude", -122.4194)) {
+      return fail("read-only sidecar must preserve EXIF GPS precedence");
+    }
+  }
+
+  {
     const auto embedded =
         doc({entry("Xmp", "Xmp.dc.creator", "Embedded Creator"),
              entry("Xmp", "Xmp.photoshop.DateCreated", "2020-01-01T00:00:00"),

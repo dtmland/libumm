@@ -192,13 +192,11 @@ std::optional<std::filesystem::path> findSidecar(
   if (file_exists(lower)) {
     return lower;
   }
-#if !defined(_WIN32)
   std::filesystem::path upper = media;
   upper.replace_extension(".XMP");
   if (upper != lower && file_exists(upper)) {
     return upper;
   }
-#endif
   return std::nullopt;
 }
 

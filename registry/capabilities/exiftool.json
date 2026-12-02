@@ -702,10 +702,18 @@
       "type": "AVI",
       "listed": true,
       "file": "read",
+      "categories": {
+        "exif": "none",
+        "iptc": "none",
+        "xmp": "read",
+        "comments": "none",
+        "icc": "none",
+        "thumbnail": "none"
+      },
       "location": {
         "gps_exif": "none",
-        "named_place": "none",
-        "xmp_location": "none",
+        "named_place": "read",
+        "xmp_location": "read",
         "container_gps": "none",
         "geotiff": "none"
       },
@@ -715,10 +723,18 @@
       "type": "WAV",
       "listed": true,
       "file": "read",
+      "categories": {
+        "exif": "none",
+        "iptc": "none",
+        "xmp": "read",
+        "comments": "none",
+        "icc": "none",
+        "thumbnail": "none"
+      },
       "location": {
         "gps_exif": "none",
-        "named_place": "none",
-        "xmp_location": "none",
+        "named_place": "read",
+        "xmp_location": "read",
         "container_gps": "none",
         "geotiff": "none"
       },
@@ -728,10 +744,18 @@
       "type": "ASF",
       "listed": true,
       "file": "read",
+      "categories": {
+        "exif": "none",
+        "iptc": "none",
+        "xmp": "read",
+        "comments": "none",
+        "icc": "none",
+        "thumbnail": "none"
+      },
       "location": {
         "gps_exif": "none",
-        "named_place": "none",
-        "xmp_location": "none",
+        "named_place": "read",
+        "xmp_location": "read",
         "container_gps": "none",
         "geotiff": "none"
       },

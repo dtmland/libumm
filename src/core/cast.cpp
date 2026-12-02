@@ -3,6 +3,7 @@
 #include "cast_rules.hpp"
 #include "core/media_domain.hpp"
 #include "core/xmp_codec.hpp"
+#include "exiftool/json.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -208,7 +209,27 @@ bool parse_position(std::string_view text, GpsCoordinate& gps) {
     return true;
   }
   gps = {};
-  return parse_comma_gps(text, gps);
+  if (parse_comma_gps(text, gps)) {
+    return true;
+  }
+  // ExifTool -n ValueConv for stored QuickTime GPS is "lat lon [alt]".
+  gps = {};
+  std::istringstream input{std::string(text)};
+  if (!(input >> gps.latitude >> gps.longitude) ||
+      !std::isfinite(gps.latitude) || !std::isfinite(gps.longitude) ||
+      std::fabs(gps.latitude) > 90 || std::fabs(gps.longitude) > 180) {
+    return false;
+  }
+  input >> std::ws;
+  if (!input.eof()) {
+    double altitude = 0;
+    if (!(input >> altitude) || !std::isfinite(altitude)) {
+      return false;
+    }
+    gps.altitude_meters = altitude;
+    input >> std::ws;
+  }
+  return input.eof();
 }
 
 std::string format_iso6709(const GpsCoordinate& gps) {
@@ -452,16 +473,66 @@ std::optional<GpsCoordinate> read_exif_gps(const Metadata& metadata) {
   return gps;
 }
 
-int location_role(const Metadata& metadata) {
-  const auto* entry = find_base(metadata, "QuickTime.Keys.location.role");
-  if (!entry) {
-    return 0;
+bool keys_shooting_role(const Metadata& metadata) {
+  for (const auto& entry : metadata.dumpAll()) {
+    if (entry.key.key == "QuickTime.Keys.location.role" &&
+        trim(entry.value) != "0") {
+      return false;
+    }
   }
-  int role = 0;
-  if (!parse_i32(entry->value, role)) {
-    return 0;
+  return true;
+}
+
+std::optional<GpsCoordinate> read_loci_gps(std::string_view text) {
+  // ExifTool's loci RawConv emits these fields, including its own role,
+  // independently of Keys and of any derived Composite GPS.
+  const auto role = text.find(" Role=");
+  const auto lat = text.find(" Lat=", role);
+  const auto lon = text.find(" Lon=", lat);
+  const auto alt = text.find(" Alt=", lon);
+  const auto body = text.find(" Body=", alt);
+  if (role == std::string_view::npos || lat == std::string_view::npos ||
+      lon == std::string_view::npos || alt == std::string_view::npos ||
+      body == std::string_view::npos) {
+    return std::nullopt;
   }
-  return role;
+  for (const std::string_view marker : {" Role=", " Lat=", " Lon=", " Alt=",
+                                       " Body=", " Notes="}) {
+    const auto first = text.find(marker);
+    if (first != std::string_view::npos &&
+        text.find(marker, first + marker.size()) != std::string_view::npos) {
+      return std::nullopt;
+    }
+  }
+  const auto qualifier = text.substr(role + 6, lat - role - 6);
+  if (qualifier != "shooting" && qualifier != "0") {
+    return std::nullopt;
+  }
+  const auto notes = text.find(" Notes=", body);
+  const auto body_value = trim(text.substr(
+      body + 6, notes == std::string_view::npos ? std::string_view::npos
+                                              : notes - body - 6));
+  if (!body_value.empty() && ascii_lower(body_value) != "earth") {
+    return std::nullopt;
+  }
+  GpsCoordinate gps;
+  double altitude = 0;
+  auto number = [](std::string_view value, double& out) {
+    const std::string copy(trim(value));
+    char* end = nullptr;
+    out = std::strtod(copy.c_str(), &end);
+    return end != copy.c_str() && *end == '\0';
+  };
+  if (!number(text.substr(lat + 5, lon - lat - 5), gps.latitude) ||
+      !number(text.substr(lon + 5, alt - lon - 5), gps.longitude) ||
+      !number(text.substr(alt + 5, body - alt - 5), altitude) ||
+      !std::isfinite(gps.latitude) || !std::isfinite(gps.longitude) ||
+      !std::isfinite(altitude) || std::fabs(gps.latitude) > 90 ||
+      std::fabs(gps.longitude) > 180) {
+    return std::nullopt;
+  }
+  gps.altitude_meters = altitude;
+  return gps;
 }
 
 bool container_gps_writable(const Capabilities* caps) {
@@ -501,7 +572,7 @@ bool group_applies(std::string_view id, MediaDomain domain) {
   if (id == "locationShownLegacy" || id == "personShown" ||
       id == "creatorImageCreator" || id == "windowsXP" ||
       id == "exifUserComment" || id == "pngText" ||
-      id == "hierarchicalKeywords") {
+      id == "hierarchicalKeywords" || id == "regionsPeople") {
     return domain != MediaDomain::video;
   }
   return true;
@@ -552,7 +623,6 @@ CastCandidate make_candidate(const CastGroupDef& group, CastStatus status,
 CastCandidate capture_position_up(const Metadata& metadata,
                                   const CastGroupDef& group) {
   std::vector<std::string> notes;
-  const int role = location_role(metadata);
   std::optional<GpsCoordinate> chosen;
   std::string source_id;
   std::string source_preview;
@@ -571,7 +641,7 @@ CastCandidate capture_position_up(const Metadata& metadata,
       notes.emplace_back("H17 source disagreement");
     }
   };
-  if (role == 0) {
+  if (keys_shooting_role(metadata)) {
     if (const auto* keys = find_base(metadata, "QuickTime.Keys.location.ISO6709")) {
       GpsCoordinate gps;
       if (parse_position(keys->value, gps)) {
@@ -586,6 +656,10 @@ CastCandidate capture_position_up(const Metadata& metadata,
     if (parse_position(user->value, gps)) {
       consider(user->key.key, user->value, gps);
     }
+  }
+  if (const auto* loci =
+          find_base(metadata, "ExifTool.UserData.LocationInformation")) {
+    consider(loci->key.key, loci->value, read_loci_gps(loci->value));
   }
   if (const auto exif = read_exif_gps(metadata)) {
     consider("Exif.GPSInfo.GPSLatitude", "exif-gps", exif);
@@ -635,8 +709,9 @@ CastCandidate capture_position_down(const Metadata& metadata,
                                     const CastGroupDef& group,
                                     const Capabilities* caps) {
   const auto gps = location_shot_gps(metadata);
+  const bool write_keys = keys_shooting_role(metadata);
   const auto* existing =
-      find_base(metadata, "QuickTime.Keys.location.ISO6709");
+      write_keys ? find_base(metadata, "QuickTime.Keys.location.ISO6709") : nullptr;
   const auto* existing_user =
       find_base(metadata, "QuickTime.UserData.GPSCoordinates");
   std::string target_preview;
@@ -657,24 +732,34 @@ CastCandidate capture_position_down(const Metadata& metadata,
                           "QuickTime.Keys.location.ISO6709",
                           format_iso6709(*gps), target_preview, {});
   }
-  GpsCoordinate have;
-  if (existing && parse_position(existing->value, have) &&
-      gps_equal(*gps, have)) {
-    return make_candidate(group, CastStatus::equal, "iptc.video.locationShot",
-                          "QuickTime.Keys.location.ISO6709",
-                          format_iso6709(*gps), target_preview, {});
+  std::vector<std::string> notes;
+  if (!write_keys) {
+    notes.emplace_back("H18 preserved Keys location for role != 0");
   }
-  if (existing && parse_position(existing->value, have) &&
-      !gps_equal(*gps, have)) {
-    return make_candidate(group, CastStatus::needs_force,
-                          "iptc.video.locationShot",
-                          "QuickTime.Keys.location.ISO6709",
-                          format_iso6709(*gps), target_preview,
-                          {"existing QuickTime GPS differs"});
+  bool missing = false;
+  bool differs = false;
+  std::vector<const BaseEntry*> targets{existing_user};
+  if (write_keys) {
+    targets.push_back(existing);
   }
-  return make_candidate(group, CastStatus::can_cast, "iptc.video.locationShot",
-                        "QuickTime.Keys.location.ISO6709", format_iso6709(*gps),
-                        target_preview, {});
+  for (const auto* target : targets) {
+    GpsCoordinate have;
+    if (!target) {
+      missing = true;
+    } else if (!parse_position(target->value, have) || !gps_equal(*gps, have)) {
+      differs = true;
+    }
+  }
+  if (differs) {
+    notes.emplace_back("existing QuickTime GPS differs");
+  }
+  return make_candidate(
+      group, differs ? CastStatus::needs_force
+                     : missing ? CastStatus::can_cast : CastStatus::equal,
+      "iptc.video.locationShot",
+      write_keys ? "QuickTime.Keys.location.ISO6709"
+                 : "QuickTime.UserData.GPSCoordinates",
+      format_iso6709(*gps), target_preview, std::move(notes));
 }
 
 CastCandidate date_up(const Metadata& metadata, const CastGroupDef& group,
@@ -1954,8 +2039,112 @@ CastCandidate hierarchical_keywords_up(const Metadata& metadata,
                         source_preview, target_preview, {});
 }
 
+struct RegionPeople {
+  std::vector<std::string> names;
+  std::vector<std::string> source_keys;
+};
+
+RegionPeople region_people(const Metadata& metadata, const CastCarriers* carriers) {
+  RegionPeople result;
+  auto add_key = [&](const std::string& key) {
+    if (std::find(result.source_keys.begin(), result.source_keys.end(), key) ==
+        result.source_keys.end()) {
+      result.source_keys.push_back(key);
+    }
+  };
+  auto add = [&](std::string_view name, const std::string& name_key,
+                 const std::string& type_key) {
+    if (trim(name).empty()) return;
+    if (!contains_name(result.names, name)) {
+      result.names.emplace_back(name);
+    }
+    add_key(name_key);
+    if (!type_key.empty()) add_key(type_key);
+  };
+  for (const bool mwg : {true, false}) {
+    const std::string root = mwg ? "Xmp.mwg-rs.Regions" : "Xmp.MP.RegionInfo";
+    const std::string list = root + (mwg ? "/mwg-rs:RegionList[" : "/MPRI:Regions[");
+    const std::string field = mwg ? "/mwg-rs:Name" : "/MPReg:PersonDisplayName";
+    auto collect = [&](const std::vector<BaseEntry>& entries) {
+      for (const BaseEntry& entry : entries) {
+        if (entry.key.key == root && entry.type_hint == "struct") {
+          const auto json = parse_json(entry.value, nullptr);
+          const auto* regions = json ? json->field(mwg ? "RegionList" : "Regions") : nullptr;
+          if (!regions || regions->kind != JsonValue::Kind::array) {
+            continue;
+          }
+          for (const auto& region : regions->array) {
+            const auto* name = region.field(mwg ? "Name" : "PersonDisplayName");
+            const auto* type = mwg ? region.field("Type") : nullptr;
+            if (name && name->kind == JsonValue::Kind::string &&
+                (!mwg || (type && type->kind == JsonValue::Kind::string &&
+                          type->text == "Face"))) {
+              add(name->text, entry.key.key, {});
+            }
+          }
+        } else if (entry.key.key.rfind(list, 0) == 0) {
+          const auto close = entry.key.key.find(']', list.size());
+          if (close == std::string::npos || close == list.size() ||
+              entry.key.key.substr(close + 1) != field ||
+              !std::all_of(entry.key.key.begin() + list.size(),
+                           entry.key.key.begin() + close,
+                           [](unsigned char ch) { return std::isdigit(ch); })) {
+            continue;
+          }
+          std::string type_key;
+          if (mwg) {
+            type_key = entry.key.key.substr(0, close + 1) + "/mwg-rs:Type";
+            const auto type = std::find_if(entries.begin(), entries.end(),
+                                           [&](const BaseEntry& item) {
+                                             return item.key.key == type_key;
+                                           });
+            if (type == entries.end() || type->value != "Face") {
+              continue;
+            }
+          }
+          add(entry.value, entry.key.key, type_key);
+        }
+      }
+    };
+    if (carriers) {
+      if (carriers->embedded) collect(carriers->embedded->entries);
+      if (carriers->sidecar) collect(carriers->sidecar->entries);
+    } else {
+      collect(metadata.dumpAll());
+    }
+  }
+  return result;
+}
+
+CastCandidate regions_people_up(const Metadata& metadata,
+                                const CastGroupDef& group,
+                                const CastCarriers* carriers) {
+  const auto names = region_people(metadata, carriers).names;
+  const auto property = metadata.get("iptc.photo.personShownInTheImage");
+  const auto existing = property ? as_name_list(property->value)
+                                 : std::vector<std::string>{};
+  auto preview = [](const std::vector<std::string>& values) {
+    std::string result;
+    for (const auto& value : values) {
+      if (!result.empty()) result += "; ";
+      result += value;
+    }
+    return result;
+  };
+  CastStatus status = names.empty() ? CastStatus::source_empty : CastStatus::equal;
+  for (const auto& name : names) {
+    if (!contains_name(existing, name)) {
+      status = CastStatus::can_cast;
+      break;
+    }
+  }
+  return make_candidate(group, status, "regionsPeople",
+                        "iptc.photo.personShownInTheImage", preview(names),
+                        preview(existing), {});
+}
+
 CastCandidate evaluate_group(const Metadata& metadata, const CastGroupDef& group,
-                             const Capabilities* caps) {
+                             const Capabilities* caps, const CastCarriers* carriers) {
   if (group.id == "capturePosition" && group.direction == "up") {
     return capture_position_up(metadata, group);
   }
@@ -1987,6 +2176,9 @@ CastCandidate evaluate_group(const Metadata& metadata, const CastGroupDef& group
   if (group.id == "hierarchicalKeywords") {
     return hierarchical_keywords_up(metadata, group);
   }
+  if (group.id == "regionsPeople") {
+    return regions_people_up(metadata, group, carriers);
+  }
   return make_candidate(group, CastStatus::source_empty, "", "", "", "", {});
 }
 
@@ -2000,6 +2192,12 @@ void apply_capture_up(Metadata& metadata, const CastCandidate& candidate,
   GpsCoordinate gps;
   if (candidate.source_id == "Exif.GPSInfo.GPSLatitude") {
     const auto parsed = read_exif_gps(metadata);
+    if (!parsed) {
+      return;
+    }
+    gps = *parsed;
+  } else if (candidate.source_id == "ExifTool.UserData.LocationInformation") {
+    const auto parsed = source ? read_loci_gps(source->value) : std::nullopt;
     if (!parsed) {
       return;
     }
@@ -2035,8 +2233,10 @@ void apply_capture_down(const Metadata& metadata, const CastCandidate& candidate
     return;
   }
   const std::string iso = format_iso6709(*gps);
-  extra->upserts.push_back(
-      BaseEntry{{"QuickTime", "QuickTime.Keys.location.ISO6709"}, "string", iso});
+  if (keys_shooting_role(metadata)) {
+    extra->upserts.push_back(
+        BaseEntry{{"QuickTime", "QuickTime.Keys.location.ISO6709"}, "string", iso});
+  }
   extra->upserts.push_back(
       BaseEntry{{"QuickTime", "QuickTime.UserData.GPSCoordinates"}, "string", iso});
 }
@@ -2226,8 +2426,11 @@ bool is_upcast_group(std::string_view id) {
 }
 
 void record_upcast_provenance(Metadata& metadata, const CastCandidate& candidate,
-                              std::string_view backend_id) {
-  if (candidate.status != CastStatus::can_cast || candidate.target_id.empty()) {
+                              std::string_view backend_id,
+                              const CastCarriers* carriers) {
+  if ((candidate.status != CastStatus::can_cast &&
+       !(candidate.group == "regionsPeople" && candidate.status == CastStatus::equal)) ||
+      candidate.target_id.empty()) {
     return;
   }
   auto property = metadata.get(candidate.target_id);
@@ -2254,10 +2457,24 @@ void record_upcast_provenance(Metadata& metadata, const CastCandidate& candidate
         rule.source_kind != "base_key") {
       continue;
     }
+    if (candidate.group == "capturePosition") {
+      // Rejected or lower-priority sources did not supply this GPS value.
+      // Include only the selected source and actual EXIF GPS companions.
+      if (candidate.source_id == "Exif.GPSInfo.GPSLatitude" &&
+          rule.source_key.rfind("Exif.GPSInfo.", 0) == 0 &&
+          find_base(metadata, rule.source_key)) {
+        add_key(std::string(rule.source_key));
+      }
+      continue;
+    }
     if (!candidate.target_id.empty() && rule.target_key != candidate.target_id) {
       continue;
     }
-    if (find_base(metadata, rule.source_key)) {
+    if (rule.group == "regionsPeople") {
+      for (const std::string& key : region_people(metadata, carriers).source_keys) {
+        add_key(key);
+      }
+    } else if (find_base(metadata, rule.source_key)) {
       add_key(std::string(rule.source_key));
     }
   }
@@ -2291,7 +2508,8 @@ std::vector<CastCandidate> evaluate_casts(const Metadata& metadata,
                                           CastDirection direction,
                                           const CastOptions& options,
                                           std::string_view file_type,
-                                          const Capabilities* caps) {
+                                          const Capabilities* caps,
+                                          const CastCarriers* carriers) {
   MediaDomain domain = metadata.mediaDomain();
   if (domain == MediaDomain::unknown) {
     domain = media_domain_from_file_type(file_type);
@@ -2324,7 +2542,7 @@ std::vector<CastCandidate> evaluate_casts(const Metadata& metadata,
       }
       continue;
     }
-    CastCandidate candidate = evaluate_group(metadata, group, caps);
+    CastCandidate candidate = evaluate_group(metadata, group, caps, carriers);
     if (candidate.status == CastStatus::source_empty) {
       continue;
     }
@@ -2335,7 +2553,8 @@ std::vector<CastCandidate> evaluate_casts(const Metadata& metadata,
 
 void apply_cast_candidates(Metadata& metadata,
                            const std::vector<CastCandidate>& candidates,
-                           const CastOptions& options, BaseChanges* extra_base) {
+                           const CastOptions& options, BaseChanges* extra_base,
+                           const CastCarriers* carriers) {
   auto apply_one = [&](const CastCandidate& candidate, bool approximate_pass) {
     const CastGroupDef* group =
         find_group(candidate.group,
@@ -2379,6 +2598,17 @@ void apply_cast_candidates(Metadata& metadata,
                       "iptc.photo.imageCreator", false, options.force);
     } else if (candidate.group == "hierarchicalKeywords") {
       apply_hierarchical_keywords_up(metadata, candidate, options.force);
+    } else if (candidate.group == "regionsPeople" &&
+               candidate.status == CastStatus::can_cast) {
+      auto property = metadata.get(candidate.target_id);
+      PropertyValue result = property.value_or(PropertyValue{});
+      auto names = property ? as_name_list(property->value)
+                            : std::vector<std::string>{};
+      for (const auto& name : region_people(metadata, carriers).names) {
+        if (!contains_name(names, name)) names.push_back(name);
+      }
+      result.value = make_value(std::move(names));
+      (void)metadata.set(candidate.target_id, std::move(result));
     }
   };
   // Non-approximate text fills first so UserComment cannot overwrite XPComment.
@@ -2394,7 +2624,9 @@ void flag_cast_sources(Metadata& metadata) {
   for (BaseEntry& entry : all) {
     for (const CastRuleDef& rule : kCastRules) {
       if (rule.source_kind == "base_key" &&
-          base_key_matches(entry.key.key, rule.source_key)) {
+          (base_key_matches(entry.key.key, rule.source_key) ||
+           (rule.group == "regionsPeople" &&
+            entry.key.key.rfind(std::string(rule.source_key) + "/", 0) == 0))) {
         entry.cast_source = true;
         break;
       }
@@ -2414,8 +2646,9 @@ void merge_base_changes(BaseChanges& dest, BaseChanges extra) {
 BaseChanges downcast_write_changes(const Metadata& metadata,
                                    const WriteOptions& options,
                                    std::string_view file_type,
-                                   const Capabilities* caps) {
+                                   const Capabilities* caps, bool force) {
   CastOptions cast_options;
+  cast_options.force = force;
   cast_options.dry_run = true;
   if (options.downcast) {
     cast_options.groups = *options.downcast;

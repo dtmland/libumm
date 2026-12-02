@@ -246,8 +246,8 @@ std::optional<BaseKey> map_exiftool_tag(std::string_view json_key) {
   if (group == "File" || group == "ExifTool" || group == "System") {
     return std::nullopt;
   }
-  // Composite is derived, not stored. Keep GPS lat/lon/alt when -G1 JSON
-  // drops the GPS IFD copy as a duplicate of Composite (Windows exe).
+  // Composite GPS can originate in Keys, loci, or EXIF. Its identity must not
+  // imply a stored GPS IFD (in particular, bypassing a container role filter).
   if (group_compact == "Composite") {
     const std::string compact = strip_hyphens_spaces(tag);
     if (compact == "GPSLatitude" || compact == "GPSLatitudeRef" ||
@@ -255,8 +255,8 @@ std::optional<BaseKey> map_exiftool_tag(std::string_view json_key) {
         compact == "GPSAltitude" || compact == "GPSAltitudeRef" ||
         compact == "GPSPosition") {
       BaseKey mapped;
-      mapped.family = "Exif";
-      mapped.key = "Exif.GPSInfo." + compact;
+      mapped.family = "ExifTool";
+      mapped.key = "ExifTool.Composite." + compact;
       return mapped;
     }
     // Rotation is derived from the track matrix. Keep it so videoTechnical
@@ -279,6 +279,11 @@ std::optional<BaseKey> map_exiftool_tag(std::string_view json_key) {
     std::string name(tag);
     if (ns == "dc") {
       name = ascii_lower(tag);
+    }
+    if (ns == "mwg-rs" && name == "RegionInfo") {
+      name = "Regions";
+    } else if (ns == "MP" && name == "RegionInfoMP") {
+      name = "RegionInfo";
     }
     if (ns == "iptcExt") {
       ns = "Iptc4xmpExt";
@@ -345,7 +350,10 @@ std::optional<BaseKey> map_exiftool_tag(std::string_view json_key) {
     return key;
   }
   if (is_quicktime_group(group)) {
-    const std::string mapped = mapped_quicktime_tag(alias_quicktime_tag(group, tag));
+    std::string mapped = mapped_quicktime_tag(alias_quicktime_tag(group, tag));
+    if (group == "Keys" && mapped == "GPSCoordinates") {
+      mapped = "location.ISO6709";
+    }
     if (!mapped.empty()) {
       key.family = "QuickTime";
       if (group == "QuickTime") {
@@ -472,8 +480,13 @@ std::optional<std::string> exiftool_tag_for_base_key(std::string_view base_key) 
     const auto dot = name->find('.');
     if (dot != std::string::npos) {
       const std::string group = name->substr(0, dot);
-      const std::string tag = name->substr(dot + 1);
+      std::string tag = name->substr(dot + 1);
       if (group == "Keys" || group == "UserData" || group == "ItemList") {
+        if (group == "Keys" && tag == "location.ISO6709") {
+          tag = "GPSCoordinates";
+        } else if (group == "Keys" && tag == "location.role") {
+          tag = "LocationRole";
+        }
         return group + ":" + tag;
       }
     }
@@ -491,6 +504,9 @@ std::optional<std::string> exiftool_tag_for_base_key(std::string_view base_key) 
     return "QuickTime:" + *name;
   }
   if (key.rfind("ExifTool.", 0) == 0) {
+    if (key.rfind("ExifTool.Composite.", 0) == 0) {
+      return std::nullopt;
+    }
     const std::string rest = key.substr(std::string("ExifTool.").size());
     const auto dot = rest.find('.');
     if (dot == std::string::npos || dot == 0 || dot + 1 >= rest.size()) {
@@ -508,6 +524,11 @@ std::optional<std::string> exiftool_tag_for_base_key(std::string_view base_key) 
     std::string tag = rest.substr(dot + 1);
     if (ns == "dc") {
       tag = capitalize_dc(tag);
+    }
+    if (ns == "mwg-rs" && tag == "Regions") {
+      tag = "RegionInfo";
+    } else if (ns == "MP" && tag == "RegionInfo") {
+      tag = "RegionInfoMP";
     }
     if (ns == "iptcExt") {
       // ShownEvent is ExifTool's iptcExt tag for XMP EventExt; it is not in

@@ -154,14 +154,17 @@ void apply_requested_upcasts(Metadata& value, const ReadOptions& options,
     value.assignBase(std::move(entries));
   }
   CastOptions cast_options;
+  const internal::CastCarriers carriers{&asset.embedded, asset.sidecar()};
   cast_options.groups = *options.upcast;
   // Naming the group is the opt-in, including approximate videoCreated.
   cast_options.include_approximate = true;
   auto evaluated = internal::evaluate_casts(value, CastDirection::up, cast_options,
-                                            asset.file_type, nullptr);
+                                            asset.file_type, nullptr, &carriers);
   std::vector<CastCandidate> applicable;
   for (CastCandidate& candidate : evaluated) {
-    if (candidate.status != CastStatus::can_cast) {
+    if (candidate.status != CastStatus::can_cast &&
+        !(candidate.group == "regionsPeople" &&
+          candidate.status == CastStatus::equal)) {
       continue;
     }
     if (options.properties && !id_listed(*options.properties, candidate.target_id)) {
@@ -169,9 +172,9 @@ void apply_requested_upcasts(Metadata& value, const ReadOptions& options,
     }
     applicable.push_back(std::move(candidate));
   }
-  internal::apply_cast_candidates(value, applicable, cast_options, nullptr);
+  internal::apply_cast_candidates(value, applicable, cast_options, nullptr, &carriers);
   for (const CastCandidate& candidate : applicable) {
-    internal::record_upcast_provenance(value, candidate, asset.backend_id);
+    internal::record_upcast_provenance(value, candidate, asset.backend_id, &carriers);
   }
   merge_applied_casts(value, applicable);
   if (selective) {
@@ -219,11 +222,12 @@ Result<Metadata> finish_loaded(const std::filesystem::path& media,
       value.assignBase(std::move(entries));
     }
     CastOptions preview;
+    const internal::CastCarriers carriers{&asset.embedded, asset.sidecar()};
     std::vector<CastCandidate> candidates;
     for (CastDirection direction :
          {CastDirection::up, CastDirection::down, CastDirection::side}) {
       auto part = internal::evaluate_casts(value, direction, preview, asset.file_type,
-                                           caps_ptr);
+                                           caps_ptr, &carriers);
       candidates.insert(candidates.end(), part.begin(), part.end());
     }
     value.assignCastCandidates(std::move(candidates));
@@ -282,7 +286,9 @@ Result<LoadedRead> load_read(const std::filesystem::path& media,
     }
     selective_tags = exiftool_tags_for_properties(*options.properties);
     append_technical_source_tags(selective_tags, *options.properties);
-    if (options.upcast) {
+    if (options.report_casts) {
+      append_cast_report_source_tags(selective_tags);
+    } else if (options.upcast) {
       append_upcast_source_tags(selective_tags, *options.upcast);
     }
     selective = &selective_tags;
@@ -371,7 +377,9 @@ Result<LoadedRead> load_read_bytes(std::span<const std::byte> bytes,
     }
     selective_tags = exiftool_tags_for_properties(*options.properties);
     append_technical_source_tags(selective_tags, *options.properties);
-    if (options.upcast) {
+    if (options.report_casts) {
+      append_cast_report_source_tags(selective_tags);
+    } else if (options.upcast) {
       append_upcast_source_tags(selective_tags, *options.upcast);
     }
     selective = &selective_tags;
@@ -462,7 +470,9 @@ Result<void> readMany(
   if (options.properties) {
     selective_tags = internal::exiftool_tags_for_properties(*options.properties);
     internal::append_technical_source_tags(selective_tags, *options.properties);
-    if (options.upcast) {
+    if (options.report_casts) {
+      internal::append_cast_report_source_tags(selective_tags);
+    } else if (options.upcast) {
       internal::append_upcast_source_tags(selective_tags, *options.upcast);
     }
     selective = &selective_tags;

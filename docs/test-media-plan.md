@@ -52,7 +52,11 @@ Location: `tests/fixtures/` with a generator under `tests/fixtures/generator/`.
 
 The generator script is committed; the generated fixtures are **also committed** (so tests do not
 require ImageMagick at test time), with a CI contract test that regenerating produces
-metadata-equivalent output.
+metadata-equivalent output. For the generated read-only MKV, AVI, WAV and ASF samples,
+the comparison normalizes ffmpeg's `Lavf` muxer version in the specific encoder
+fields; it still checks that those fields exist and compares other metadata. For
+the ASF sample it also ignores `ASF:FileLength`, which varies with the muxer
+output size.
 
 ### 2.2 Fixture matrix (Phase 1: JPEG + XMP sidecar)
 
@@ -112,6 +116,13 @@ synthetic (same format as the redacted sample). Original camera files are never 
   not vendored), rawsamples-style archives, and self-shot CC0 samples from real cameras
   contributed to a `dtmland` fixtures repository (preferred long-term home for anything big).
 - Large-corpus growth goes in that separate fixtures repository or LFS bucket — never this repo.
+- `raw-canon-cr3` uses Exiv2's GPL-2.0-or-later `Canon-R6-pruned.CR3` regression
+  sample (492,016 bytes, downloaded, not committed): its preview boxes are intact and
+  both backends read its dimensions. The earlier ExifTool `CanonRaw.cr3` fixture is
+  retained as `raw-canon-cr3-truncated-preview`; its PRVW box declares 372,221 bytes
+  inside an 82-byte parent, and Exiv2 0.28.9 rejects it as corrupted metadata even
+  though ExifTool reads its metadata. This difference is not evidence that Exiv2
+  reads every CR3.
 
 ## 4. What each API function needs
 
