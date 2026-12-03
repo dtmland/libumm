@@ -8,7 +8,7 @@
 // Thread-safe: version() may be called from any thread.
 #define UMM_VERSION_MAJOR 0
 #define UMM_VERSION_MINOR 3
-#define UMM_VERSION_PATCH 0
+#define UMM_VERSION_PATCH 1
 
 #define UMM_VERSION_STRING_XSTR(s) #s
 #define UMM_VERSION_STRING_STR(maj, min, pat) \

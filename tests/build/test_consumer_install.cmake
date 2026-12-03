@@ -148,7 +148,7 @@ if(NOT _rc EQUAL 0)
 endif()
 
 # Pre-1.0 minor versions are incompatible, and a newer patch is not provided.
-foreach(_umm_incompatible_version IN ITEMS 0.2 0.3.1)
+foreach(_umm_incompatible_version IN ITEMS 0.2 0.3.2)
   umm_run(
     COMMAND ${_umm_configure_cmd}
       -B "${UMM_CONSUMER_BINARY_DIR}-${_umm_incompatible_version}"
