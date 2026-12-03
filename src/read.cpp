@@ -25,6 +25,19 @@ Error unavailable(std::string message, std::string backend) {
                std::move(backend), ""};
 }
 
+bool empty_regular_file(const std::filesystem::path& path) {
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(path, ec)) {
+    return false;
+  }
+  const auto size = std::filesystem::file_size(path, ec);
+  return !ec && size == 0;
+}
+
+Error empty_media_error() {
+  return Error{ErrorCode::format_corrupt, "corrupt or truncated media", "", ""};
+}
+
 Backend* select_backend(const std::filesystem::path& media,
                         const ReadOptions& options) {
   BackendManager& manager = BackendManager::instance();
@@ -309,6 +322,9 @@ Result<LoadedRead> load_read(const std::filesystem::path& media,
                        backend->id());
   }
 
+  if (empty_regular_file(media)) {
+    return empty_media_error();
+  }
   Result<BaseDocument> document = backend->readBase(media);
   if (!document.ok()) {
     return document.error();
@@ -401,6 +417,9 @@ Result<LoadedRead> load_read_bytes(std::span<const std::byte> bytes,
                        backend->id());
   }
 
+  if (bytes.empty()) {
+    return empty_media_error();
+  }
   Result<BaseDocument> document = backend->readBase(bytes, file_type);
   if (!document.ok()) {
     return document.error();
@@ -503,7 +522,7 @@ Result<void> readMany(
     Backend* backend = select_backend(paths[index], options);
     const bool batch_exiftool =
         backend && backend->availability().available && backend->id() == "exiftool";
-    if (!batch_exiftool) {
+    if (!batch_exiftool || empty_regular_file(paths[index])) {
       if (Result<void> delivered =
               deliver(paths[index], read(paths[index], options));
           !delivered.ok()) {
@@ -517,7 +536,7 @@ Result<void> readMany(
     std::size_t end = index + 1;
     while (end < paths.size() && end - index < limit) {
       Backend* next = select_backend(paths[end], options);
-      if (next != backend) {
+      if (next != backend || empty_regular_file(paths[end])) {
         break;
       }
       ++end;
