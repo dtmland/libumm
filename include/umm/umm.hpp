@@ -167,6 +167,7 @@ std::optional<std::filesystem::path> findSidecar(
 // only; the file is not modified. Metadata::technical() is filled on every
 // read from the generated source table. A selective list fills only the
 // technical.* ids it names; other technical fields stay absent.
+// A zero-byte regular file fails with format_corrupt.
 Result<Metadata> read(const std::filesystem::path& media, ReadOptions options = {});
 
 // Read metadata from an in-memory buffer instead of a file (session 75).
@@ -175,6 +176,9 @@ Result<Metadata> read(const std::filesystem::path& media, ReadOptions options = 
 // companion file, so sidecar pairing does not occur and ReadOptions with
 // sidecar_required set returns invalid_value. The ExifTool backend stages the
 // buffer in a private temporary file; the Exiv2 backend reads it in memory.
+// An empty buffer with a recognized type hint fails with format_corrupt; without
+// a recognized hint, its type cannot be determined and it fails with
+// unsupported_type.
 Result<Metadata> read(std::span<const std::byte> bytes, ReadOptions options = {},
                       std::string_view file_type_hint = {});
 

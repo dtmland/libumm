@@ -2,6 +2,7 @@
 #include "umm/umm.hpp"
 
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <span>
 #include <stdexcept>
@@ -68,7 +69,8 @@ int expect_match(const umm::Result<umm::Metadata>& single,
   return 0;
 }
 
-int check_backend(const std::string& backend_id) {
+int check_backend(const std::string& backend_id,
+                  const std::filesystem::path& empty_dir) {
   umm::ReadOptions options;
   options.backend = backend_id;
   const std::vector<std::filesystem::path> paths = {
@@ -76,7 +78,9 @@ int check_backend(const std::string& backend_id) {
       raw_stem("jpeg", "minimal", ".jpg"),
       raw_stem("sidecar", "paired", ".jpg"),
       std::filesystem::temp_directory_path() / "umm-read-many-missing.jpg",
+      empty_dir / "empty.jpg",
       raw_stem("jpeg", "full-agreeing", ".jpg"),
+      empty_dir / "empty.png",
   };
 
   std::vector<umm::Result<umm::Metadata>> singles;
@@ -112,6 +116,25 @@ int check_backend(const std::string& backend_id) {
   }
   if (batched[3].ok() || batched[3].error().code != umm::ErrorCode::io_not_found) {
     return fail("missing file should be a per-file io_not_found");
+  }
+  for (const std::size_t i : {std::size_t{4}, std::size_t{6}}) {
+    if (singles[i].ok() || singles[i].error().code != umm::ErrorCode::format_corrupt ||
+        batched[i].ok() || batched[i].error().code != umm::ErrorCode::format_corrupt) {
+      return fail("zero-byte media should fail with format_corrupt");
+    }
+  }
+  const auto conflict = umm::detectConflict(paths[4], options);
+  if (conflict.ok() || conflict.error().code != umm::ErrorCode::format_corrupt) {
+    return fail("detectConflict should reject zero-byte media");
+  }
+  const std::vector<std::byte> bytes;
+  const auto hinted = umm::read(bytes, options, "JPEG");
+  if (hinted.ok() || hinted.error().code != umm::ErrorCode::format_corrupt) {
+    return fail("empty hinted buffer should fail with format_corrupt");
+  }
+  const auto unhinted = umm::read(bytes, options);
+  if (unhinted.ok() || unhinted.error().code != umm::ErrorCode::unsupported_type) {
+    return fail("empty unhinted buffer should fail with unsupported_type");
   }
   return 0;
 }
@@ -215,10 +238,24 @@ int main() {
   if (check_arguments() != 0) {
     return 1;
   }
-  if (available("exiv2") && check_backend("exiv2") != 0) {
-    return 1;
+  const auto empty_dir = std::filesystem::temp_directory_path() / "umm-read-many-empty";
+  std::filesystem::create_directories(empty_dir);
+  for (const char* name : {"empty.jpg", "empty.png"}) {
+    std::ofstream file(empty_dir / name, std::ios::binary | std::ios::trunc);
+    if (!file) {
+      return fail("could not create zero-byte media");
+    }
   }
-  if (available("exiftool") && check_backend("exiftool") != 0) {
+  std::filesystem::copy_file(raw_stem("sidecar", "paired", ".xmp"),
+                             empty_dir / "empty.xmp",
+                             std::filesystem::copy_options::overwrite_existing);
+  const bool failed =
+      (available("exiv2") && check_backend("exiv2", empty_dir) != 0) ||
+      (available("exiftool") && check_backend("exiftool", empty_dir) != 0) ||
+      ((available("exiv2") || available("exiftool")) &&
+       check_backend("", empty_dir) != 0);
+  std::filesystem::remove_all(empty_dir);
+  if (failed) {
     return 1;
   }
   if (check_cancel() != 0) {
