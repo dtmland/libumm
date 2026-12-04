@@ -523,6 +523,44 @@ of a preferred-source choice when the application supplies a new value.
 `Resolution::single` and empty sources. Applications that need to keep
 candidates must use `merge`.
 
+### Persisting one selected value
+
+`resolveConflict(path, property_id, value, ResolveOptions)` explicitly persists
+one canonical value across **all currently contributing carriers**. Pass a full
+registry id and a `ConflictCandidate::value`, or supply a canonical override.
+Unlike `merge`, this writes files. Unlike `synchronize`, it targets only one
+property and does not require resolving unrelated conflicts first.
+
+The resolver reads the current asset, validates the value's datatype, and
+preflights storage capabilities for every contributing carrier. It uses the
+normal write-sync mappings, updates writable representations, and removes
+contributing representations that those mappings cannot express for the chosen
+value (for example, EXIF dates when selecting a year-only date). Legacy cast
+sources and unrelated properties are not synchronized or removed. It does not
+create a carrier that did not contribute. A property without contributing
+representations fails with `invalid_value`; an unwritable contributor or a value
+with no writable representation fails with `unsupported_capability`.
+
+`ResolveReport::carriers` identifies each changed container (`embedded` or
+`sidecar`) with its `written` and `removed` base keys. `metadata` is a fresh
+merged read. Success requires that read to contain the chosen value and **no
+disagreement for that property**, including policy-reconciled disagreement.
+Unrelated conflicts may remain. Failed verification returns `conflict_unresolved`
+(or the read error), never successful resolution. Lossy mappings may therefore
+write successfully but fail verification.
+
+Each carrier uses temp-file + atomic replacement, embedded first, with no
+multi-file transaction or rollback. `ResolveOptions::durable` defaults to false;
+when true it uses the same per-platform flush sequence as `WriteOptions::durable`
+on each carrier. This does not make the pair crash-atomic: a crash or failure
+between replacements can leave a partially resolved asset. A pre-rename failure
+leaves that carrier unchanged; a post-rename flush failure can leave it updated
+despite returning an error. For write, cancellation, and verification failures,
+`Error::detail` identifies completed carriers and the failing phase. Read the
+asset again before retrying; completed writes are not undone. Other writers are
+not excluded for the duration of the operation, so callers needing asset-wide
+isolation must serialize mutations themselves.
+
 ## Accessor transposition
 
 Convenience accessors store the **domain-native** property (no shadow

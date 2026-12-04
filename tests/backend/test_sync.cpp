@@ -275,7 +275,199 @@ int test_second_write_failure(const std::string& backend) {
   return 0;
 }
 
+umm::Result<std::filesystem::path> title_pair(const std::string& backend) {
+  const auto media =
+      copy_named(raw_sidecar("paired.jpg"), backend + "-resolve.jpg");
+  copy_named(raw_sidecar("paired.xmp"), backend + "-resolve.xmp");
+  for (const bool sidecar : {false, true}) {
+    umm::Metadata title;
+    if (auto set = title.setTitle(
+            {{"x-default", sidecar ? "Sidecar Title" : "Embedded Title"}});
+        !set.ok()) {
+      return set.error();
+    }
+    umm::WriteOptions options;
+    options.backend = backend;
+    options.policy = sidecar ? umm::StoragePolicy::sidecar_only
+                             : umm::StoragePolicy::embedded_only;
+    if (auto written = umm::write(media, title, options); !written.ok()) {
+      return written.error();
+    }
+  }
+  return media;
+}
+
+int test_resolve_candidates(const std::string& backend) {
+  for (const std::string container : {"embedded", "sidecar"}) {
+    const auto pair = title_pair(backend);
+    if (!pair.ok()) {
+      return fail("create title pair");
+    }
+    const auto& media = pair.value();
+    const auto before = umm::detectConflict(media, ropts(backend));
+    const auto* entry = before.ok()
+                            ? find_entry(before.value(), "iptc.photo.title")
+                            : nullptr;
+    if (!entry || entry->resolution != umm::Resolution::conflict ||
+        entry->candidates.size() != 2) {
+      return fail("paired titles must conflict");
+    }
+    const umm::ConflictCandidate* chosen = nullptr;
+    for (const auto& candidate : entry->candidates) {
+      for (const auto& source : candidate.sources) {
+        if (source.container == container) {
+          chosen = &candidate;
+        }
+      }
+    }
+    if (!chosen) {
+      return fail("missing title candidate");
+    }
+    umm::ResolveOptions options;
+    options.backend = backend;
+    options.durable = true;
+    const auto resolved = umm::resolveConflict(
+        media, entry->property_id, chosen->value, options);
+    if (!resolved.ok()) {
+      std::fprintf(stderr, "resolveConflict failed: %s (%s)\n",
+                   resolved.error().message.c_str(),
+                   resolved.error().detail.c_str());
+      return 1;
+    }
+    if (resolved.value().carriers.size() != 2 ||
+        resolved.value().carriers[0].container != "embedded" ||
+        resolved.value().carriers[1].container != "sidecar" ||
+        resolved.value().carriers[0].written.empty() ||
+        resolved.value().carriers[1].written.empty()) {
+      return fail("resolution carrier report");
+    }
+    const auto round = umm::detectConflict(media, ropts(backend));
+    const auto title = round.ok() ? round.value().metadata.title() : std::nullopt;
+    if (!title || title->value != chosen->value ||
+        find_entry(round.value(), "iptc.photo.title") ||
+        resolved.value().metadata.title() != title) {
+      return fail("selected title did not persist without conflict");
+    }
+    // Resolving one property must not require resolving the whole asset.
+    if (round.value().metadata.creator() != before.value().metadata.creator() ||
+        !find_entry(round.value(), "iptc.photo.creator")) {
+      return fail("resolution changed unrelated creator conflict");
+    }
+  }
+  return 0;
+}
+
+int test_resolve_failures(const std::string& backend) {
+  const auto pair = title_pair(backend);
+  if (!pair.ok()) {
+    return fail("create failing title pair");
+  }
+  const auto& media = pair.value();
+  const auto embedded_before = read_bytes(media);
+  const auto sidecar_before = read_bytes(umm::sidecarPath(media));
+  umm::ResolveOptions options;
+  options.backend = backend;
+  const umm::Value chosen{umm::LangAlt{{"x-default", "Sidecar Title"}}};
+  const auto unknown = umm::resolveConflict(media, "not.a.property", chosen, options);
+  const auto invalid = umm::resolveConflict(
+      media, "iptc.photo.title", umm::Value{std::string("wrong type")}, options);
+  const auto empty = umm::resolveConflict(
+      media, "iptc.photo.title", umm::Value{umm::LangAlt{}}, options);
+  if (unknown.ok() || unknown.error().code != umm::ErrorCode::unknown_property ||
+      invalid.ok() || invalid.error().code != umm::ErrorCode::invalid_value ||
+      empty.ok() ||
+      empty.error().code != umm::ErrorCode::unsupported_capability ||
+      read_bytes(media) != embedded_before ||
+      read_bytes(umm::sidecarPath(media)) != sidecar_before) {
+    return fail("invalid resolution modified carriers");
+  }
+  umm::internal::set_atomic_write_fault_for_test(
+      umm::internal::AtomicWriteFault::before_rename);
+  const auto first = umm::resolveConflict(media, "iptc.photo.title", chosen, options);
+  umm::internal::set_atomic_write_fault_for_test(
+      umm::internal::AtomicWriteFault::none);
+  if (first.ok() || read_bytes(media) != embedded_before ||
+      read_bytes(umm::sidecarPath(media)) != sidecar_before ||
+      first.error().detail.find("completed carriers: none") == std::string::npos) {
+    return fail("first-carrier resolution failure");
+  }
+  umm::internal::set_atomic_write_fault_for_test(
+      umm::internal::AtomicWriteFault::before_rename);
+  umm::internal::set_atomic_write_fault_skip_for_test(1);
+  const umm::Value override{umm::LangAlt{{"x-default", "User Title"}}};
+  const auto partial =
+      umm::resolveConflict(media, "iptc.photo.title", override, options);
+  umm::internal::set_atomic_write_fault_for_test(
+      umm::internal::AtomicWriteFault::none);
+  if (partial.ok() ||
+      partial.error().detail.find("completed carriers: embedded") ==
+          std::string::npos ||
+      read_bytes(media) == embedded_before ||
+      read_bytes(umm::sidecarPath(media)) != sidecar_before) {
+    return fail("second-carrier resolution failure report");
+  }
+  const auto still_conflicted = umm::detectConflict(media, ropts(backend));
+  if (!still_conflicted.ok() ||
+      !find_entry(still_conflicted.value(), "iptc.photo.title")) {
+    return fail("partial resolution must leave visible disagreement");
+  }
+  if (!umm::resolveConflict(media, "iptc.photo.title", override, options).ok()) {
+    return fail("retry partial resolution");
+  }
+  // The current mapping cannot persist every language. A successful backend
+  // write alone must not be reported as a successful canonical resolution.
+  const auto lossy = umm::resolveConflict(
+      media, "iptc.photo.title",
+      umm::Value{umm::LangAlt{{"x-default", "User Title"}, {"fr", "Titre"}}},
+      options);
+  if (lossy.ok() || lossy.error().code != umm::ErrorCode::conflict_unresolved ||
+      lossy.error().detail.find("read-back verification") == std::string::npos) {
+    return fail("resolution skipped read-back verification");
+  }
+  return 0;
+}
+
+int test_resolve_removals(const std::string& backend) {
+  const auto media =
+      copy_named(raw_jpeg("full-conflicting.jpg"), backend + "-remove.jpg");
+  std::filesystem::remove(umm::sidecarPath(media));
+  umm::ResolveOptions options;
+  options.backend = backend;
+  umm::DateTime year;
+  year.year = 2026;
+  const umm::Value chosen{year};
+  const auto resolved =
+      umm::resolveConflict(media, "iptc.photo.dateCreated", chosen, options);
+  if (!resolved.ok()) {
+    std::fprintf(stderr, "resolve removals failed: %s (%s)\n",
+                 resolved.error().message.c_str(),
+                 resolved.error().detail.c_str());
+    return 1;
+  }
+  if (resolved.value().carriers.size() != 1 ||
+      resolved.value().carriers[0].removed.empty() ||
+      umm::findSidecar(media)) {
+    return fail("resolution did not report removals or created a sidecar");
+  }
+  const auto round = umm::detectConflict(media, ropts(backend));
+  const auto date = round.ok() ? round.value().metadata.dateCreated() : std::nullopt;
+  if (!date || date->value != chosen ||
+      find_entry(round.value(), "iptc.photo.dateCreated")) {
+    return fail("superseded date representations remain");
+  }
+  return 0;
+}
+
 int check_backend(const std::string& backend) {
+  if (const int rc = test_resolve_candidates(backend); rc != 0) {
+    return rc;
+  }
+  if (const int rc = test_resolve_failures(backend); rc != 0) {
+    return rc;
+  }
+  if (const int rc = test_resolve_removals(backend); rc != 0) {
+    return rc;
+  }
   if (const int rc = test_unresolved_both(backend); rc != 0) {
     return rc;
   }

@@ -37,11 +37,39 @@ auto report = umm::write("photo.jpg", m);      // atomic, write-synchronized
   embedded-only writes are unsupported.
 - `umm::detectConflict` / `umm::merge` / `umm::synchronize` handle disagreeing sources and
   keep embedded and sidecar carriers in agreement.
+- `umm::resolveConflict` persists one selected canonical value across its contributing
+  carriers and verifies that a fresh read no longer reports that disagreement.
 - `umm::capabilities` reports, per backend / file type / metadata category, what can be read
   or written. The supported-type list is the first table in
   [docs/supported-types.md](../supported-types.md).
 - `umm::describe` returns the property map (representations, casts, cross-media partner);
   pass a file to fill values and cast statuses. See [Exploring a property](#exploring-a-property).
+
+## Resolving a canonical conflict
+
+Pass the chosen candidate's `value` from `detectConflict`, or a canonical override:
+
+```cpp
+auto resolved = umm::resolveConflict(
+    "photo.jpg", "iptc.photo.title",
+    umm::Value{umm::LangAlt{{"x-default", "Selected title"}}});
+if (resolved.ok()) {
+  // resolved.value().carriers lists written/removed keys per carrier.
+  // resolved.value().metadata is a fresh merged read.
+}
+```
+
+Only the selected property's representations change; unrelated conflicts and
+legacy cast sources remain untouched. Existing contributing embedded and sidecar
+carriers must be writable. No new sidecar is created. Success means the chosen
+value survived read-back with no remaining disagreement for that property.
+
+This is not a multi-file transaction. Embedded changes commit before sidecar
+changes; a later error or crash does not roll them back. `Error::detail` lists
+completed carriers, including when verification fails after both writes.
+A failed post-rename durability flush may also leave the failing carrier changed.
+Reread before retrying. Set `ResolveOptions::durable` for per-carrier flushing,
+not pair-wide atomicity. See [conflict resolution policy](../reconciliation-policy.md#persisting-one-selected-value).
 
 ## Reading from memory
 
@@ -463,7 +491,8 @@ storage. Check `umm::capabilities(media)` or
 ## Threads
 
 Backend-free calls (`umm::version()`, registry lookup, and value helpers that do not touch
-a file) may run on any thread. `umm::read`, `umm::write`, `umm::synchronize`, `umm::cast`,
+a file) may run on any thread. `umm::read`, `umm::write`, `umm::synchronize`,
+`umm::resolveConflict`, `umm::cast`,
 `umm::describe` of a file, and track matching use backends.
 
 ExifTool calls run in parallel up to `ExifToolConfig::max_processes` (default 1, one
@@ -479,7 +508,7 @@ What to ship with a GUI, and how to locate ExifTool, is in
 
 ## Cancellation
 
-`ReadOptions`, `WriteOptions`, `SyncOptions`, and `CastOptions` take an optional
+`ReadOptions`, `WriteOptions`, `SyncOptions`, `ResolveOptions`, and `CastOptions` take an optional
 `CancelToken` and an optional deadline. Create a token with `CancelToken::create()`, share
 it with the worker, and call `cancel()` from the UI thread. A cancelled call returns
 `ErrorCode::cancelled`. A deadline that elapses first returns `ErrorCode::deadline_exceeded`.
@@ -490,11 +519,14 @@ temp file into place returns success. A cancel between an embedded write and its
 returns `cancelled` with the message `embedded write succeeded; sidecar write failed`, and
 the embedded file is already updated. Exiv2 calls are not interrupted mid-call. ExifTool
 calls wake within 50 ms, kill that child, and the next call starts a new process.
+`resolveConflict` also checks cancellation during its final read-back, so cancellation
+can return an error after every carrier was updated; its error detail reports progress.
 
 ## Durable writes
 
-`WriteOptions::durable` and `SyncOptions::durable` (default `false`) ask
-`umm::write` / `umm::synchronize` to flush the replacement before returning.
+`WriteOptions::durable`, `SyncOptions::durable`, and `ResolveOptions::durable`
+(default `false`) ask `umm::write` / `umm::synchronize` / `umm::resolveConflict`
+to flush the replacement before returning.
 Sidecar writes and mixed embedded-plus-sidecar writes honor the flag on each
 carrier. The default path is unchanged: temp file, then atomic rename.
 
