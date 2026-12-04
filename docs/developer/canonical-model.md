@@ -20,6 +20,13 @@ stays in
 **Unmapped** means a base entry that no canonical property consumed as a
 representation. **RAW** means camera image formats only.
 
+`resolveConflict(path, property_id, value)` persists one canonical choice through
+L1 mappings across its contributing carriers, removing superseded
+representations when necessary. It does not apply L2 casts. Its report contains
+per-carrier changes and fresh read-back metadata; unresolved or policy-reconciled
+disagreement for the chosen property prevents success. See the
+[resolution and failure contract](../reconciliation-policy.md#persisting-one-selected-value).
+
 ## Representation versus cast (C7)
 
 A base key is a representation only when one of these sources defines the link:

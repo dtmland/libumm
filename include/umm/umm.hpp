@@ -127,6 +127,24 @@ struct SyncReport {
   Metadata metadata;  // canonical state that was (or would be) written
 };
 
+struct ResolveOptions {
+  std::string backend;  // empty = capability-driven choice
+  CancelToken cancel;
+  std::optional<std::chrono::steady_clock::time_point> deadline;
+  bool durable{false};  // same per-carrier flush sequence as WriteOptions
+};
+
+struct ResolveCarrierReport {
+  std::string container;  // "embedded" | "sidecar"
+  std::vector<BaseKey> written;
+  std::vector<BaseKey> removed;
+};
+
+struct ResolveReport {
+  std::vector<ResolveCarrierReport> carriers;
+  Metadata metadata;  // fresh merged read, not the supplied value's provenance
+};
+
 // --- Asset pairing (concept.md §28) -----------------------------------------
 // A media file and an XMP sidecar with the same stem in the same directory
 // are one asset. The sidecar extension is ".xmp".
@@ -144,15 +162,16 @@ std::filesystem::path sidecarPath(const std::filesystem::path& media);
 std::optional<std::filesystem::path> findSidecar(
     const std::filesystem::path& media);
 
-// Thread-safety (decision F1): read, readMany, write, synchronize, cast,
+// Thread-safety (decision F1): read, readMany, write, synchronize, resolveConflict, cast,
 // capabilities, and propertyAccess may be called concurrently, including on
 // the same path.
 // A Metadata instance is not synchronized; do not mutate one object from two
 // threads. configureExifTool may run during reads: calls that have already
 // started finish on the previous ExifTool process; later calls use the new
 // config. CancelToken and deadline are checked at checkpoints, not mid-Exiv2
-// call. After an atomic rename has succeeded, the call returns success even
-// if the token is then cancelled.
+// call. After an atomic rename has succeeded, that carrier's write completes
+// even if the token is then cancelled. Multi-carrier operations may still
+// fail at later checkpoints or read-back verification.
 //
 // --- Entry points ------------------------------------------------------------
 
@@ -214,6 +233,22 @@ Result<Metadata> merge(Metadata metadata, const ConflictEntry& entry,
 // is not discarded.
 Result<Metadata> merge(Metadata metadata, std::string_view property_id,
                        Value value);
+
+// Persist one canonical value across every currently contributing carrier.
+// property_id is a full registry id; value may be a reported candidate or a
+// user override. Only this property's representations are written or removed;
+// legacy cast sources and unrelated properties are untouched. No new paired
+// carrier is created. Unwritable contributing representations fail preflight.
+// Success requires a fresh merged read with the chosen value and no remaining
+// disagreement for this property (including policy-reconciled disagreement).
+// Writes are atomic per file, embedded first, but not across files. On failure,
+// Error::detail lists completed carriers; the failing carrier may also have
+// changed if a post-rename flush failed. No rollback occurs. Verification or
+// cancellation can fail after writes; reread before retrying. Concurrent calls
+// are safe, but asset-wide isolation against other writers is not provided.
+Result<ResolveReport> resolveConflict(const std::filesystem::path& media,
+                                      std::string_view property_id, Value value,
+                                      ResolveOptions options = {});
 
 // Write canonical metadata through the mapping engine to synchronized
 // representations, with temp-file + atomic-rename safety (decision M3).

@@ -173,6 +173,151 @@ Result<WriteReport> write(const std::filesystem::path& media,
                                              false);
 }
 
+Result<ResolveReport> resolveConflict(const std::filesystem::path& media,
+                                      std::string_view property_id, Value value,
+                                      ResolveOptions options) {
+  internal::CallGuard guard(options.cancel, options.deadline);
+  Metadata selected;
+  if (auto set = selected.set(property_id, value); !set.ok()) {
+    return set.error();
+  }
+  ReadOptions read_options;
+  read_options.backend = options.backend;
+  read_options.cancel = options.cancel;
+  read_options.deadline = options.deadline;
+  auto loaded = read(media, read_options);
+  if (!loaded.ok()) {
+    return loaded.error();
+  }
+  const auto current = loaded.value().get(property_id);
+  if (!current || current->sources.empty()) {
+    return Error{ErrorCode::invalid_value,
+                 "property has no contributing representations", options.backend,
+                 std::string(property_id)};
+  }
+
+  struct Carrier {
+    std::string container;
+    std::filesystem::path path;
+    Backend* backend;
+    BaseChanges changes;
+  };
+  std::vector<Carrier> carriers;
+  const BaseChanges mapped = internal::write_sync(selected);
+  bool stores_value = false;
+  for (const std::string container : {"embedded", "sidecar"}) {
+    const bool contributes = std::any_of(
+        current->sources.begin(), current->sources.end(),
+        [&](const SourceRef& source) { return source.container == container; });
+    if (!contributes) {
+      continue;
+    }
+    WriteOptions write_options;
+    write_options.backend = options.backend;
+    write_options.policy = container == "embedded" ? StoragePolicy::embedded_only
+                                                   : StoragePolicy::sidecar_only;
+    auto decision = evaluateStorage(media, write_options);
+    if (!decision.ok()) {
+      return decision.error();
+    }
+    Backend* backend = select_backend(write_options, decision.value());
+    if (!backend || !backend->availability().available) {
+      return unavailable("resolution backend is unavailable", options.backend);
+    }
+    BaseChanges changes = filter_changes(mapped, decision.value().formats);
+    for (const SourceRef& source : current->sources) {
+      if (source.container != container) {
+        continue;
+      }
+      BaseKey key{source.base_key.substr(0, source.base_key.find('.')),
+                  source.base_key};
+      if (!format_allowed(decision.value().formats, key.family)) {
+        return Error{ErrorCode::unsupported_capability,
+                     "contributing representation is not writable",
+                     backend->id(), source.base_key};
+      }
+      const bool updated = std::any_of(
+          changes.upserts.begin(), changes.upserts.end(),
+          [&](const BaseEntry& entry) { return entry.key == key; });
+      if (!updated &&
+          std::find(changes.removals.begin(), changes.removals.end(), key) ==
+              changes.removals.end()) {
+        changes.removals.push_back(std::move(key));
+      }
+    }
+    stores_value = stores_value || !changes.upserts.empty();
+    const auto destination =
+        container == "embedded" || isXmpSidecarPath(media)
+            ? media
+            : findSidecar(media).value_or(sidecarPath(media));
+    carriers.push_back(
+        {container, destination, backend, std::move(changes)});
+  }
+  if (!stores_value) {
+    return Error{ErrorCode::unsupported_capability,
+                 "chosen value has no writable representation", options.backend,
+                 std::string(property_id)};
+  }
+
+  ResolveReport report;
+  const auto failure = [&](Error error, std::string_view phase) {
+    if (!error.detail.empty()) {
+      error.detail += "; ";
+    }
+    error.detail += "resolution failed during " + std::string(phase) +
+                    "; completed carriers:";
+    for (const auto& carrier : report.carriers) {
+      error.detail += " " + carrier.container;
+    }
+    if (report.carriers.empty()) {
+      error.detail += " none";
+    }
+    error.detail += "; no rollback; a failed post-rename flush may leave changes";
+    return error;
+  };
+  for (const Carrier& carrier : carriers) {
+    if (auto stopped = internal::checkpoint(
+            report.carriers.empty() ? "before_backend" : "between_carriers");
+        !stopped.ok()) {
+      return failure(stopped.error(), carrier.container);
+    }
+    auto committed =
+        carrier.container == "embedded"
+            ? commit_embedded(*carrier.backend, carrier.path, carrier.changes,
+                              options.durable)
+            : commit_sidecar(*carrier.backend, carrier.path, carrier.changes,
+                             options.durable);
+    if (!committed.ok()) {
+      return failure(committed.error(), carrier.container);
+    }
+    ResolveCarrierReport changed;
+    changed.container = carrier.container;
+    for (const BaseEntry& entry : carrier.changes.upserts) {
+      changed.written.push_back(entry.key);
+    }
+    changed.removed = carrier.changes.removals;
+    report.carriers.push_back(std::move(changed));
+  }
+
+  auto verified = detectConflict(media, read_options);
+  if (!verified.ok()) {
+    return failure(verified.error(), "read-back verification");
+  }
+  const auto persisted = verified.value().metadata.get(property_id);
+  const bool disagrees = std::any_of(
+      verified.value().entries.begin(), verified.value().entries.end(),
+      [&](const ConflictEntry& entry) { return entry.property_id == property_id; });
+  if (!persisted || persisted->value != value || disagrees) {
+    return failure(
+        Error{ErrorCode::conflict_unresolved,
+              "chosen value did not persist without disagreement", options.backend,
+              std::string(property_id)},
+        "read-back verification");
+  }
+  report.metadata = std::move(verified).value().metadata;
+  return report;
+}
+
 Result<WriteReport> internal::write_with_downcast_force(
     const std::filesystem::path& media, const Metadata& metadata,
     WriteOptions options, bool force) {
