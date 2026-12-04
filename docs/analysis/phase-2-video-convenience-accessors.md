@@ -104,8 +104,9 @@ selects the domain-correct property ID.
 ### Tier 2 — Same name, transposed shape
 
 Same property name and semantics; datatype or cardinality differs, so the setter
-transposes the caller's value into the domain shape (and the getter reports the stored
-domain value). Transposition rules are per-accessor, documented, and lossless where
+transposes the caller's value into the domain shape and the getter applies the
+defined inverse transposition. Full-id `get()` retains the stored domain value.
+Transposition rules are per-accessor, documented, and lossless where
 possible; lossy directions are flagged in the accessor docs.
 
 | Accessor | Photo shape | Video shape | Transposition |

@@ -251,9 +251,13 @@ XMP-only; IIM/EXIF families remain the Phase 1 specials listed above.
 
 ## Accessor transposition (session 40)
 
-Convenience accessors store the **domain-native** shape. Getters return that
-stored value; they do not normalize to the photo type. Setters take the
+Convenience accessors store the **domain-native** shape. Setters take the
 photo-native convenience type and transpose when `mediaDomain()` is `video`.
+Getters apply the inverse transposition when selecting a video property:
+keywords become string lists, creators become name lists (without roles), and
+other reversible mappings use the helpers below. This changes only the returned
+value; full-id `get()` retains registered types and all stored fields. Provenance
+and resolution are unchanged. A CvTerm without a URI yields no convenience value.
 
 | Kind | Photo → video | Lossy notes |
 | --- | --- | --- |
@@ -523,8 +527,8 @@ candidates must use `merge`.
 
 Convenience accessors store the **domain-native** property (no shadow
 storage). Transposition runs only inside the accessor; `get`/`set` with a
-full registry id is unchanged. Getters return the stored domain value except
-`shownEvent()`, which always assembles an Entity list.
+full registry id is unchanged. Getters apply defined inverse transpositions to
+video values; `shownEvent()` always returns an Entity list.
 
 | Accessor | Photo storage | Video storage | Lossy direction |
 | --- | --- | --- | --- |

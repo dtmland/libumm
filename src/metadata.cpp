@@ -178,6 +178,50 @@ std::optional<PropertyValue> Metadata::getConcept(
   }
   for (std::size_t i = 0; i < def->video_id_count; ++i) {
     if (auto property = get(def->video_ids[i])) {
+      using internal::CrossMediaTransposition;
+      switch (def->transposition) {
+        case CrossMediaTransposition::string_to_lang_alt:
+          if (const auto* alt = std::get_if<LangAlt>(&property->value.data)) {
+            property->value = makeValue(internal::lang_alt_to_string(*alt));
+          }
+          break;
+        case CrossMediaTransposition::string_list_to_lang_alt:
+          if (const auto* alt = std::get_if<LangAlt>(&property->value.data)) {
+            property->value = makeValue(internal::lang_alt_to_string_list(*alt));
+          }
+          break;
+        case CrossMediaTransposition::lang_alt_to_string:
+          if (const auto* text =
+                  std::get_if<std::string>(&property->value.data)) {
+            property->value = makeValue(internal::string_to_lang_alt(*text));
+          }
+          break;
+        case CrossMediaTransposition::names_to_entity_list:
+          if (const auto* entities =
+                  std::get_if<std::vector<Structure>>(&property->value.data)) {
+            property->value =
+                makeValue(internal::entity_list_to_names(*entities));
+          }
+          break;
+        case CrossMediaTransposition::uri_to_cv_term:
+          if (const auto* term = std::get_if<Structure>(&property->value.data)) {
+            const auto uri = internal::cv_term_to_uri(*term);
+            if (!uri) {
+              return std::nullopt;
+            }
+            property->value = makeValue(*uri);
+          }
+          break;
+        case CrossMediaTransposition::list_to_single:
+          if (const auto* entity = std::get_if<Structure>(&property->value.data)) {
+            property->value = makeValue(internal::single_to_list(*entity));
+          }
+          break;
+        case CrossMediaTransposition::passthrough:
+        case CrossMediaTransposition::struct_field_subset:
+        case CrossMediaTransposition::name_uri_to_entity:
+          break;
+      }
       return property;
     }
   }

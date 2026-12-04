@@ -393,7 +393,14 @@ int main() {
   if (!require_ok(photo_tier2.setCreator({"Alice", "Bob"}), "photo setCreator") ||
       !require_ok(photo_tier2.setHeadline("Head"), "photo setHeadline") ||
       !require_ok(photo_tier2.setKeywords({"nature", "lake"}),
-                  "photo setKeywords")) {
+                  "photo setKeywords") ||
+      !require_ok(photo_tier2.setOtherConstraints(
+                      umm::LangAlt{{"x-default", "No mining"}}),
+                  "photo setOtherConstraints") ||
+      !require_ok(photo_tier2.setDigitalSourceType(
+                      "http://cv.iptc.org/newscodes/digitalsourcetype/"
+                      "digitalCapture"),
+                  "photo setDigitalSourceType")) {
     return 1;
   }
   const auto photo_creator = photo_tier2.creator();
@@ -405,7 +412,7 @@ int main() {
 
   umm::Metadata video_tier2;
   video_tier2.setMediaDomain(umm::MediaDomain::video);
-  if (!require_ok(video_tier2.setCreator({"Alice"}), "video setCreator") ||
+  if (!require_ok(video_tier2.setCreator({"Alice", "Bob"}), "video setCreator") ||
       !require_ok(video_tier2.setHeadline("Head"), "video setHeadline") ||
       !require_ok(video_tier2.setKeywords({"nature", "lake"}),
                   "video setKeywords") ||
@@ -418,33 +425,33 @@ int main() {
                   "video setDigitalSourceType")) {
     return 1;
   }
-  const auto video_creator = video_tier2.creator();
+  const auto video_creator = video_tier2.get("iptc.video.creator");
   if (!require_id(video_tier2, "iptc.video.creator", "video creator id") ||
       !video_creator ||
       !std::get_if<std::vector<umm::Structure>>(&video_creator->value.data)) {
     return fail("video creator stores entities");
   }
-  const auto headline_prop = video_tier2.headline();
+  const auto headline_prop = video_tier2.get("iptc.video.headline");
   const auto* v_headline =
       headline_prop ? std::get_if<umm::LangAlt>(&headline_prop->value.data)
                     : nullptr;
   if (!v_headline || v_headline->at("x-default") != "Head") {
     return fail("video headline stores lang-alt");
   }
-  const auto keywords_prop = video_tier2.keywords();
+  const auto keywords_prop = video_tier2.get("iptc.video.keywords");
   const auto* v_keywords =
       keywords_prop ? std::get_if<umm::LangAlt>(&keywords_prop->value.data)
                     : nullptr;
   if (!v_keywords || v_keywords->at("x-default") != "nature, lake") {
     return fail("video keywords joined lang-alt");
   }
-  const auto other_prop = video_tier2.otherConstraints();
+  const auto other_prop = video_tier2.get("iptc.video.otherConstraints");
   const auto* v_other =
       other_prop ? std::get_if<std::string>(&other_prop->value.data) : nullptr;
   if (!v_other || *v_other != "No mining") {
     return fail("video otherConstraints stores string");
   }
-  const auto dst_prop = video_tier2.digitalSourceType();
+  const auto dst_prop = video_tier2.get("iptc.video.digitalSourceType");
   if (!dst_prop) {
     return fail("video digitalSourceType missing");
   }
@@ -457,6 +464,39 @@ int main() {
   }
   if (!std::get_if<std::string>(&v_dst->at("cvId").data)) {
     return fail("video digitalSourceType cvId");
+  }
+  if (video_tier2.creator()->value != photo_tier2.creator()->value ||
+      video_tier2.headline()->value != photo_tier2.headline()->value ||
+      video_tier2.keywords()->value != photo_tier2.keywords()->value ||
+      video_tier2.otherConstraints()->value !=
+          photo_tier2.otherConstraints()->value ||
+      !video_tier2.digitalSourceType() ||
+      video_tier2.digitalSourceType()->value !=
+          photo_tier2.digitalSourceType()->value) {
+    return fail("Tier 2 getters must return the same semantic shape");
+  }
+  const std::string release_uri = "http://example.com/release";
+  if (!require_ok(photo_tier2.setModelReleaseStatus(release_uri),
+                  "photo model release") ||
+      !require_ok(video_tier2.setModelReleaseStatus(release_uri),
+                  "video model release") ||
+      !require_ok(photo_tier2.setPropertyReleaseStatus(release_uri),
+                  "photo property release") ||
+      !require_ok(video_tier2.setPropertyReleaseStatus(release_uri),
+                  "video property release") ||
+      video_tier2.modelReleaseStatus()->value !=
+          photo_tier2.modelReleaseStatus()->value ||
+      video_tier2.propertyReleaseStatus()->value !=
+          photo_tier2.propertyReleaseStatus()->value) {
+    return fail("release status URI round-trip");
+  }
+  umm::Value empty_term;
+  empty_term.data = umm::Structure{};
+  if (!require_ok(video_tier2.set("iptc.video.digitalSourceType", empty_term),
+                  "set CvTerm without URI") ||
+      video_tier2.digitalSourceType() ||
+      video_tier2.get("iptc.video.digitalSourceType")->value != empty_term) {
+    return fail("CvTerm without URI must retain its canonical value");
   }
 
   umm::Structure owner;
@@ -484,10 +524,18 @@ int main() {
   if (!require_ok(video_tier2.setLicensor({licensor}), "video setLicensor")) {
     return 1;
   }
-  const auto licensor_prop = video_tier2.licensor();
+  const auto licensor_prop = video_tier2.get("iptc.video.licensor");
   if (!licensor_prop ||
       !std::get_if<umm::Structure>(&licensor_prop->value.data)) {
     return fail("video licensor stores a single struct");
+  }
+  const auto licensors = video_tier2.licensor();
+  const auto* licensor_list =
+      licensors ? std::get_if<std::vector<umm::Structure>>(
+                      &licensors->value.data)
+                : nullptr;
+  if (!licensor_list || *licensor_list != std::vector<umm::Structure>{licensor}) {
+    return fail("video licensor getter wraps the single struct");
   }
   if (!require_error(video_tier2.setLicensor({licensor, licensor}),
                      umm::ErrorCode::invalid_value,
@@ -501,13 +549,74 @@ int main() {
   umm::Value entity_name;
   entity_name.data = umm::LangAlt{{"x-default", "Pat"}};
   entity.emplace("name", entity_name);
+  umm::Value entity_role;
+  entity_role.data = std::string("director");
+  entity.emplace("role", entity_role);
   video_creator_by_id.data = std::vector<umm::Structure>{entity};
   if (!require_ok(unknown_probe.set("iptc.video.creator", video_creator_by_id),
                   "set video creator by id")) {
     return 1;
   }
-  if (!unknown_probe.creator()) {
-    return fail("creator getter did not probe video id");
+  const auto probed_creator = unknown_probe.creator();
+  const auto* probed_names =
+      probed_creator ? std::get_if<std::vector<std::string>>(
+                           &probed_creator->value.data)
+                     : nullptr;
+  if (!probed_names || *probed_names != std::vector<std::string>{"Pat"} ||
+      unknown_probe.get("iptc.video.creator")->value != video_creator_by_id) {
+    return fail("creator inverse without domain must preserve stored role");
+  }
+
+  for (umm::MediaDomain domain :
+       {umm::MediaDomain::unknown, umm::MediaDomain::photo,
+        umm::MediaDomain::video}) {
+    for (const std::vector<std::string>& names :
+         {std::vector<std::string>{}, std::vector<std::string>{"Alice"},
+          std::vector<std::string>{"Alice", "Bob"}}) {
+      umm::Metadata roundtrip;
+      roundtrip.setMediaDomain(domain);
+      if (!require_ok(roundtrip.setCreator(names), "round-trip setCreator") ||
+          !require_ok(roundtrip.setKeywords(names), "round-trip setKeywords") ||
+          !require_ok(roundtrip.setFeaturedOrganisation(names),
+                      "round-trip setFeaturedOrganisation")) {
+        return 1;
+      }
+      for (const auto& property :
+           {roundtrip.creator(), roundtrip.keywords(),
+            roundtrip.featuredOrganisation()}) {
+        const auto* result =
+            property ? std::get_if<std::vector<std::string>>(
+                           &property->value.data)
+                     : nullptr;
+        if (!result || *result != names) {
+          return fail("cross-media string list round-trip");
+        }
+      }
+    }
+  }
+
+  umm::PropertyValue sourced_creator;
+  sourced_creator.value = video_creator_by_id;
+  sourced_creator.sources = {{"Xmp.dc.creator", "test", "embedded"},
+                             {"QuickTime.Artist", "test", "embedded"}};
+  sourced_creator.resolution = umm::Resolution::conflict;
+  sourced_creator.preferred_source = "Xmp.dc.creator";
+  if (!require_ok(unknown_probe.set("iptc.video.creator", sourced_creator),
+                  "set creator with provenance")) {
+    return 1;
+  }
+  auto expected_creator = sourced_creator;
+  expected_creator.value.data = std::vector<std::string>{"Pat"};
+  if (unknown_probe.creator() != expected_creator ||
+      unknown_probe.get("iptc.video.creator") != sourced_creator) {
+    return fail("inverse must preserve provenance and canonical value");
+  }
+  umm::Value preferred_names;
+  preferred_names.data = std::vector<std::string>{"Photo Creator"};
+  if (!require_ok(unknown_probe.set("iptc.photo.creator", preferred_names),
+                  "set preferred photo creator") ||
+      unknown_probe.creator()->value != preferred_names) {
+    return fail("inverse must preserve photo-first lookup");
   }
 
   umm::Value location_city;
@@ -599,7 +708,7 @@ int main() {
           vloc->front().find("city") == vloc->front().end()) {
         return fail("video locationCreated dropped gpsAltitudeRef");
       }
-      const auto video_orgs = tier3.featuredOrganisation();
+      const auto video_orgs = tier3.get("iptc.video.featuredOrganisation");
       const auto* orgs =
           video_orgs ? std::get_if<std::vector<umm::Structure>>(
                            &video_orgs->value.data)
@@ -607,10 +716,20 @@ int main() {
       if (!orgs) {
         return fail("video featuredOrganisation stores entities");
       }
-      const auto video_supplier = tier3.supplier();
+      const auto video_supplier = tier3.get("iptc.video.supplier");
       if (!video_supplier ||
           !std::get_if<umm::Structure>(&video_supplier->value.data)) {
         return fail("video supplier stores a single struct");
+      }
+      const auto supplier_list = tier3.supplier();
+      const auto* suppliers =
+          supplier_list ? std::get_if<std::vector<umm::Structure>>(
+                              &supplier_list->value.data)
+                        : nullptr;
+      if (!suppliers || suppliers->size() != 1 ||
+          suppliers->front() !=
+              std::get<umm::Structure>(video_supplier->value.data)) {
+        return fail("video supplier getter wraps the single struct");
       }
       if (!require_error(tier3.setSupplier({supplier, supplier}),
                          umm::ErrorCode::invalid_value,
