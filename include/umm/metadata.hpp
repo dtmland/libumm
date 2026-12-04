@@ -137,8 +137,10 @@ class Metadata {
   //
   // rating() is Tier 1 (iptc.photo.imageRating ↔ iptc.video.workflowRating).
   // Tier 2/3 setters transpose photo-native values into the domain shape;
-  // getters return the stored domain value except shownEvent(), which
-  // assembles name+identifiers from the photo pair or the video Entity list.
+  // getters apply the inverse transposition to video values where defined.
+  // get(full_id) retains the domain-native value, including roles/languages
+  // omitted by convenience getters. shownEvent() assembles name+identifiers
+  // from the photo pair or returns the video Entity list.
   // objectShown is deferred (too lossy: title↔name only).
   std::optional<PropertyValue> creator() const;          // cross-media: names ↔ EntityWRole.name
   std::optional<PropertyValue> description() const;      // cross-media: iptc.photo.description / iptc.video.description

@@ -321,7 +321,7 @@ property id. Getters probe `iptc.photo.*` then `iptc.video.*` and do not need
 | Rule | Behavior |
 |---|---|
 | Unknown domain on set | Photo property ids |
-| Getters | Probe photo ids, then video ids |
+| Getters | Probe photo ids, then video ids; apply defined inverse transpositions to video values (full-id `get()` keeps domain-native types) |
 | Tier 1 | Same shape both sides (pass-through) |
 | Tier 2 | Datatype transpose (string ↔ lang-alt, names ↔ Entity, URI ↔ CvTerm, list ↔ single) |
 | Tier 3 | Same concept, different property names (`locationCreated` ↔ `locationShot`, and so on) |

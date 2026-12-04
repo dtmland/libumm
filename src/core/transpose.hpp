@@ -11,8 +11,8 @@
 
 namespace umm::internal {
 
-// Photo-native convenience values → domain-native storage. Inverse helpers
-// exist for tests; getters return the stored domain value untransposed.
+// Photo-native convenience values ↔ domain-native storage. Getters apply
+// inverse helpers without changing the stored canonical values.
 
 LangAlt string_to_lang_alt(std::string_view text);
 std::string lang_alt_to_string(const LangAlt& alt);

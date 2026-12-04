@@ -41,10 +41,9 @@ Session 39 (accessor mechanism).
 
 - Setters store the **domain-native shape** (transpose on set), so `get(full_id)`,
   provenance, and write-sync see exactly what the standard defines — no shadow storage.
-- Getters return the stored domain value untransposed; callers wanting the photo shape
-  from a video file use the documented transposition semantics. (Alternative — getters
-  normalizing to the photo shape — is rejected: it would hide the standard's own types
-  and contradict the "no invented representations" rule.)
+- Getters apply the defined inverse transposition to video values, returning the
+  convenience shape without mutating domain-native storage or provenance. Full-id
+  `get()` retains the standard's registered types and fields (including creator roles).
 - Lossy directions fail loudly where data would be dropped (licensor list→single) and
   are documented where representable (keywords lang-alt merging).
 

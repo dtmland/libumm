@@ -1686,7 +1686,7 @@ int test_tier2_accessor_roundtrip(const std::string& backend, const char* folder
   metadata.setMediaDomain(domain);
   const std::string dst =
       "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture";
-  if (!metadata.setCreator({"Tier2 Creator"}).ok() ||
+  if (!metadata.setCreator({"Tier2 Creator", "Second Creator"}).ok() ||
       !metadata.setHeadline("Tier2 Headline").ok() ||
       !metadata.setKeywords({"alpha", "beta"}).ok() ||
       !metadata.setDigitalSourceType(dst).ok()) {
@@ -1717,19 +1717,26 @@ int test_tier2_accessor_roundtrip(const std::string& backend, const char* folder
     return fail("tier2 value round-trip");
   }
   if (domain == umm::MediaDomain::video) {
-    if (!std::get_if<std::vector<umm::Structure>>(&got.creator()->value.data) ||
-        !std::get_if<umm::LangAlt>(&got.headline()->value.data) ||
-        !std::get_if<umm::LangAlt>(&got.keywords()->value.data) ||
-        !std::get_if<umm::Structure>(&got.digitalSourceType()->value.data)) {
+    if (!std::get_if<std::vector<umm::Structure>>(
+            &got.get("iptc.video.creator")->value.data) ||
+        !std::get_if<umm::LangAlt>(
+            &got.get("iptc.video.headline")->value.data) ||
+        !std::get_if<umm::LangAlt>(
+            &got.get("iptc.video.keywords")->value.data) ||
+        !std::get_if<umm::Structure>(
+            &got.get("iptc.video.digitalSourceType")->value.data)) {
       return fail("tier2 video stored domain shapes");
     }
-  } else {
-    if (!std::get_if<std::vector<std::string>>(&got.creator()->value.data) ||
-        !std::get_if<std::string>(&got.headline()->value.data) ||
-        !std::get_if<std::vector<std::string>>(&got.keywords()->value.data) ||
-        !std::get_if<std::string>(&got.digitalSourceType()->value.data)) {
-      return fail("tier2 photo stored domain shapes");
-    }
+  }
+  if (got.creator()->value != metadata.creator()->value ||
+      got.headline()->value != metadata.headline()->value ||
+      got.keywords()->value != metadata.keywords()->value ||
+      got.digitalSourceType()->value != metadata.digitalSourceType()->value ||
+      !std::get_if<std::vector<std::string>>(&got.creator()->value.data) ||
+      !std::get_if<std::string>(&got.headline()->value.data) ||
+      !std::get_if<std::vector<std::string>>(&got.keywords()->value.data) ||
+      !std::get_if<std::string>(&got.digitalSourceType()->value.data)) {
+    return fail("tier2 cross-media semantic round-trip");
   }
   return 0;
 }
