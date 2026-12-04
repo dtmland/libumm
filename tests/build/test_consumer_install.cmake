@@ -16,6 +16,12 @@ endif()
 if(NOT UMM_CONSUMER_FIXTURE)
   message(FATAL_ERROR "UMM_CONSUMER_FIXTURE is not set")
 endif()
+foreach(_umm_version_part IN ITEMS MAJOR MINOR PATCH)
+  if(NOT DEFINED UMM_PROJECT_VERSION_${_umm_version_part} OR
+      NOT "${UMM_PROJECT_VERSION_${_umm_version_part}}" MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "UMM_PROJECT_VERSION_${_umm_version_part} is not set to a non-negative integer")
+  endif()
+endforeach()
 
 function(umm_run)
   set(options)
@@ -147,8 +153,22 @@ if(NOT _rc EQUAL 0)
   message(FATAL_ERROR "consumer configure failed (${_rc}): ${_err}\n${_out}")
 endif()
 
-# Pre-1.0 minor versions are incompatible, and a newer patch is not provided.
-foreach(_umm_incompatible_version IN ITEMS 0.2 0.3.2)
+# A different pre-1.0 minor (or post-1.0 major) and a newer patch are incompatible.
+math(EXPR _umm_newer_patch "${UMM_PROJECT_VERSION_PATCH} + 1")
+set(_umm_newer_patch_version
+  "${UMM_PROJECT_VERSION_MAJOR}.${UMM_PROJECT_VERSION_MINOR}.${_umm_newer_patch}")
+if(UMM_PROJECT_VERSION_MAJOR EQUAL 0)
+  if(UMM_PROJECT_VERSION_MINOR GREATER 0)
+    math(EXPR _umm_incompatible_minor "${UMM_PROJECT_VERSION_MINOR} - 1")
+  else()
+    set(_umm_incompatible_minor 1)
+  endif()
+  set(_umm_incompatible_series "0.${_umm_incompatible_minor}")
+else()
+  math(EXPR _umm_incompatible_major "${UMM_PROJECT_VERSION_MAJOR} - 1")
+  set(_umm_incompatible_series "${_umm_incompatible_major}.0")
+endif()
+foreach(_umm_incompatible_version IN ITEMS "${_umm_incompatible_series}" "${_umm_newer_patch_version}")
   umm_run(
     COMMAND ${_umm_configure_cmd}
       -B "${UMM_CONSUMER_BINARY_DIR}-${_umm_incompatible_version}"

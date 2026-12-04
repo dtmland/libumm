@@ -62,6 +62,18 @@ Pre-1.0, a source-API break bumps **minor**. Patch is fixes only. Library
 semver does not encode IPTC/ExifTool/Exiv2 versions (`Registry::standards()`).
 `SOVERSION` follows `docs/abi-policy.md`.
 
+After the bump, configure and build the default preset with both backends
+required, then run:
+
+```sh
+ctest --preset default -R '^consumer_install$' --output-on-failure
+```
+
+This checks that the installed CMake package accepts a compatible consumer and
+rejects an incompatible version series and a newer patch; the incompatible
+versions are derived from the project version. The regular CI matrix runs the
+same test and must pass before tagging.
+
 ## 3. Tag procedure
 
 1. Complete the bump on `main` with green CI (`.github/workflows/ci.yml`).

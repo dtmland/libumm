@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(libumm VERSION 0.3.1 LANGUAGES CXX)
+project(libumm VERSION 0.3.2 LANGUAGES CXX)
 
 # Session 30: header macros are normative; CMake PROJECT_VERSION must match.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/umm/version.hpp" _umm_version_hpp)
@@ -830,6 +830,9 @@ if(UMM_BUILD_TESTS)
         "-DUMM_CONSUMER_SOURCE_DIR=${PROJECT_SOURCE_DIR}/tests/consumer"
         "-DUMM_CONSUMER_BINARY_DIR=${CMAKE_BINARY_DIR}/consumer-smoke"
         "-DUMM_CONSUMER_FIXTURE=${UMM_FIXTURES_DIR_CMAKE}/jpeg/full-agreeing.jpg"
+        "-DUMM_PROJECT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}"
+        "-DUMM_PROJECT_VERSION_MINOR=${PROJECT_VERSION_MINOR}"
+        "-DUMM_PROJECT_VERSION_PATCH=${PROJECT_VERSION_PATCH}"
         "-DUMM_GENERATOR=${CMAKE_GENERATOR}"
         "-DUMM_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
         "-DUMM_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
