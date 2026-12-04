@@ -26,6 +26,13 @@
   },
   {
    "document": "docs/user/guide.md",
+   "heading": "Resolving a canonical conflict",
+   "tests": [
+    "tests/backend/test_sync.cpp"
+   ]
+  },
+  {
+   "document": "docs/user/guide.md",
    "heading": "Reading from memory",
    "tests": [
     "tests/backend/test_read_bytes.cpp"
@@ -410,6 +417,13 @@
    "heading": "Conflict resolution API",
    "tests": [
     "tests/backend/test_conflict.cpp"
+   ]
+  },
+  {
+   "document": "docs/reconciliation-policy.md",
+   "heading": "Persisting one selected value",
+   "tests": [
+    "tests/backend/test_sync.cpp"
    ]
   },
   {
